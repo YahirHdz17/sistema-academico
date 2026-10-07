@@ -8,6 +8,7 @@ function normalizar(me: MeResponse): User {
     nombre: `${me.nombre} ${me.apellido_paterno}`.trim(),
     roles: me.roles,
     permisos: me.permisos ?? [],
+    carrera: me.carrera ?? null,
   };
 }
 

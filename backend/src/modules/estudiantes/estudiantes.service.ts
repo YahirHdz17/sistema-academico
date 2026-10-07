@@ -25,7 +25,8 @@ export class EstudiantesService {
     private readonly perfiles: PerfilesService,
   ) {}
 
-  async listar(q: ListEstudiantesQuery) {
+  async listar(q: ListEstudiantesQuery, user: AuthUser) {
+    const alcance = await this.perfiles.carreraAlcance(user);
     const w = new Where();
     if (q.search) {
       w.add(
@@ -33,7 +34,8 @@ export class EstudiantesService {
         `%${q.search}%`,
       );
     }
-    if (q.carrera) w.add(`e.carrera = ?`, q.carrera);
+    if (alcance) w.add(`e.carrera = ?`, alcance);       // el jefe solo ve su carrera
+    else if (q.carrera) w.add(`e.carrera = ?`, q.carrera);
     const { page, limit, offset } = paginar(q);
 
     const total = (

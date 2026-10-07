@@ -12,9 +12,9 @@ import { AuthUser } from '../../common/interfaces/auth.interfaces';
 export class GruposController {
   constructor(private readonly service: GruposService) {}
 
-  @Get() @Permisos('grupos:gestionar')
-  listar(@Query() q: ListGruposQuery) {
-    return this.service.listar(q);
+    @Get() @Permisos('grupos:gestionar')
+  listar(@Query() q: ListGruposQuery, @CurrentUser() user: AuthUser) {
+    return this.service.listar(q, user);
   }
 
   @Get('mis-grupos') @Permisos('grupos:ver_asignados')

@@ -26,21 +26,17 @@ export class ProfesoresService {
   }
 
   /** Alta: crea usuario + rol PROFESOR + perfil en una sola transacción */
+    /** Alta: correo y número de empleado se generan automáticamente */
   alta(dto: CreateProfesorDto, user: AuthUser, ip?: string) {
     return this.usuarios.crear(
       {
-        email: dto.email,
         password: dto.password,
         nombre: dto.nombre,
         apellidoPaterno: dto.apellidoPaterno,
         apellidoMaterno: dto.apellidoMaterno,
         telefono: dto.telefono,
-        roles: ['PROFESOR'],
-        profesor: {
-          numeroEmpleado: dto.numeroEmpleado,
-          departamento: dto.departamento,
-          especialidad: dto.especialidad,
-        },
+        rol: 'PROFESOR',
+        profesor: { departamento: dto.departamento, especialidad: dto.especialidad },
       },
       user,
       ip,

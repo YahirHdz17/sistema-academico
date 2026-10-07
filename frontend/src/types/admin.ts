@@ -11,6 +11,7 @@ export interface UsuarioItem {
   ultimo_login: string | null;
   created_at: string;
   roles: Rol[];
+  carrera_jefe: string | null
 }
 
 export interface RolItem {

@@ -11,15 +11,23 @@ export interface ListarUsuariosParams {
 }
 
 export interface NuevoUsuario {
-  email: string;
   password: string;
   nombre: string;
   apellidoPaterno: string;
   apellidoMaterno?: string;
-  telefono?: string;
-  roles: Rol[];
-  estudiante?: { matricula: string; carrera: string; semestre?: number };
-  profesor?: { numeroEmpleado: string; departamento?: string; especialidad?: string };
+  telefono: string;
+  rol: Rol;
+  estudiante?: { carrera: string; semestre: number };
+  profesor?: { departamento: string; especialidad?: string };
+  jefe?: { carrera: string };
+}
+
+export interface UsuarioCreado {
+  id: string;
+  email: string;
+  matricula?: string;
+  numeroEmpleado?: string;
+  carrera?: string;
 }
 
 export interface EditarUsuario {
@@ -37,8 +45,8 @@ export const usuariosApi = {
     return data;
   },
 
-  async crear(dto: NuevoUsuario) {
-    const { data } = await api.post('/usuarios', dto);
+  async crear(dto: NuevoUsuario): Promise<UsuarioCreado> {
+    const { data } = await api.post<UsuarioCreado>('/usuarios', dto);
     return data;
   },
 
@@ -47,8 +55,11 @@ export const usuariosApi = {
     return data;
   },
 
-  async asignarRoles(id: string, roles: Rol[]) {
-    const { data } = await api.put(`/usuarios/${id}/roles`, { roles });
+  async convertirProfesor(
+    id: string,
+    dto: { departamento: string; especialidad: string },
+  ): Promise<{ message: string; email: string; numeroEmpleado: string; carreraLiberada: string }> {
+    const { data } = await api.post(`/usuarios/${id}/convertir-profesor`, dto);
     return data;
   },
 };

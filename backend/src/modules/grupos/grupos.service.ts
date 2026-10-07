@@ -1,5 +1,5 @@
 import {
-  BadRequestException, ConflictException, Injectable, NotFoundException,
+  BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException,
 } from '@nestjs/common';
 import { DatabaseService } from '../../database/database.service';
 import { PerfilesService } from '../perfiles/perfiles.service';
@@ -33,10 +33,12 @@ export class GruposService {
     private readonly perfiles: PerfilesService,
   ) {}
 
-  async listar(q: ListGruposQuery) {
+  async listar(q: ListGruposQuery, user: AuthUser) {
+    const alcance = await this.perfiles.carreraAlcance(user);
     const w = new Where();
     if (q.periodo) w.add('g.periodo = ?', q.periodo);
-    if (q.carrera) w.add('g.carrera = ?', q.carrera);
+    if (alcance) w.add('g.carrera = ?', alcance);
+    else if (q.carrera) w.add('g.carrera = ?', q.carrera);
     if (q.profesorId) w.add('g.profesor_id = ?', q.profesorId);
     if (q.activo) w.add('g.activo = ?', q.activo === 'true');
     const { rows } = await this.db.query(
@@ -56,14 +58,19 @@ export class GruposService {
   }
 
   private async validarProfesor(profesorId: number) {
-    const { rows } = await this.db.query(
-      `SELECT 1 FROM profesores WHERE id = $1 AND activo`,
-      [profesorId],
-    );
+    const { rows } = await this.db.query(`SELECT 1 FROM profesores WHERE id = $1 AND activo`, [profesorId]);
     if (!rows.length) throw new BadRequestException('El profesor no existe o está dado de baja');
   }
 
+  private async validarCarrera(carrera: string) {
+    const { rows } = await this.db.query(`SELECT 1 FROM carreras WHERE nombre = $1`, [carrera]);
+    if (!rows.length) throw new BadRequestException('La carrera no existe en el catálogo');
+  }
+
   async crear(dto: CreateGrupoDto, user: AuthUser, ip?: string) {
+    const alcance = await this.perfiles.carreraAlcance(user);
+    if (alcance) dto = { ...dto, carrera: alcance }; // el jefe solo crea grupos de su carrera
+    else await this.validarCarrera(dto.carrera);
     if (dto.profesorId) await this.validarProfesor(dto.profesorId);
 
     return this.db
@@ -88,6 +95,19 @@ export class GruposService {
   }
 
   async actualizar(id: number, dto: UpdateGrupoDto, user: AuthUser, ip?: string) {
+    const alcance = await this.perfiles.carreraAlcance(user);
+    const actual = await this.db.query(`SELECT carrera FROM grupos WHERE id = $1`, [id]);
+    if (!actual.rows[0]) throw new NotFoundException('Grupo no encontrado');
+
+    if (alcance) {
+      if (actual.rows[0].carrera !== alcance) throw new ForbiddenException('Este grupo pertenece a otra carrera');
+      if (dto.carrera && dto.carrera !== alcance) {
+        throw new ForbiddenException('No puedes mover el grupo a otra carrera');
+      }
+    } else if (dto.carrera) {
+      await this.validarCarrera(dto.carrera);
+    }
+
     if (dto.profesorId) await this.validarProfesor(dto.profesorId);
     if (dto.cupoMaximo !== undefined) {
       const n = await this.db.query(
@@ -118,7 +138,7 @@ export class GruposService {
       .catch(mapDbError);
   }
 
-  /** Lista de alumnos con sus calificaciones (vista Profesor y Jefe/Admin) */
+  /** Lista de alumnos con sus calificaciones (Profesor, Jefe de su carrera y Admin) */
   async alumnos(grupoId: number, user: AuthUser) {
     await this.perfiles.assertAccesoGrupo(grupoId, user);
     const { rows } = await this.db.query(
@@ -137,22 +157,30 @@ export class GruposService {
   }
 
   /** Inscribe al alumno y crea su fila de calificaciones (vacía) en la misma transacción */
-  asignarAlumno(grupoId: number, estudianteId: number, user: AuthUser, ip?: string) {
+  async asignarAlumno(grupoId: number, estudianteId: number, user: AuthUser, ip?: string) {
+    const alcance = await this.perfiles.carreraAlcance(user);
+
     return this.db
       .transaction(
         async (c) => {
-          // FOR UPDATE serializa inscripciones concurrentes y protege el cupo
           const g = await c.query(
-            `SELECT cupo_maximo, activo FROM grupos WHERE id = $1 FOR UPDATE`,
+            `SELECT cupo_maximo, activo, carrera FROM grupos WHERE id = $1 FOR UPDATE`,
             [grupoId],
           );
           if (!g.rows[0]) throw new NotFoundException('Grupo no encontrado');
           if (!g.rows[0].activo) throw new BadRequestException('El grupo está cerrado');
 
-          const e = await c.query(`SELECT estatus FROM estudiantes WHERE id = $1`, [estudianteId]);
+          const e = await c.query(`SELECT estatus, carrera FROM estudiantes WHERE id = $1`, [estudianteId]);
           if (!e.rows[0]) throw new NotFoundException('Estudiante no encontrado');
-          if (e.rows[0].estatus !== 'ACTIVO') {
-            throw new BadRequestException('El estudiante no está activo');
+          if (e.rows[0].estatus !== 'ACTIVO') throw new BadRequestException('El estudiante no está activo');
+
+          if (alcance) {
+            if (g.rows[0].carrera !== alcance) {
+              throw new ForbiddenException('Este grupo pertenece a otra carrera');
+            }
+            if (e.rows[0].carrera !== alcance) {
+              throw new ForbiddenException('El alumno no pertenece a tu carrera');
+            }
           }
 
           const n = await c.query(
@@ -179,20 +207,26 @@ export class GruposService {
       });
   }
 
-  quitarAlumno(grupoId: number, estudianteId: number, user: AuthUser, ip?: string) {
+  async quitarAlumno(grupoId: number, estudianteId: number, user: AuthUser, ip?: string) {
+    const alcance = await this.perfiles.carreraAlcance(user);
+
     return this.db
       .transaction(
         async (c) => {
           const r = await c.query(
-            `SELECT i.id,
+            `SELECT i.id, g.carrera,
                     COALESCE(c.parcial_1 IS NOT NULL OR c.parcial_2 IS NOT NULL
                           OR c.parcial_3 IS NOT NULL OR c.final IS NOT NULL, FALSE) AS con_notas
                FROM inscripciones_grupos i
+               JOIN grupos g ON g.id = i.grupo_id
           LEFT JOIN calificaciones c ON c.inscripcion_id = i.id
               WHERE i.grupo_id = $1 AND i.estudiante_id = $2`,
             [grupoId, estudianteId],
           );
           if (!r.rows[0]) throw new NotFoundException('El alumno no está inscrito en el grupo');
+          if (alcance && r.rows[0].carrera !== alcance) {
+            throw new ForbiddenException('Este grupo pertenece a otra carrera');
+          }
           if (r.rows[0].con_notas) {
             throw new ConflictException(
               'El alumno ya tiene calificaciones; un administrador debe limpiarlas (operación condicionada)',

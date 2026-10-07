@@ -17,12 +17,16 @@ import { AuditModule } from './modules/audit/audit.module';
 import { OperacionesModule } from './modules/operaciones/operaciones.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RbacGuard } from './common/guards/rbac.guard';
+import { CatalogosModule } from './modules/catalogos/catalogos.module';
+
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 100 }]),
     DatabaseModule,
+    OperacionesModule,
+    CatalogosModule,
     PerfilesModule,
     AuthModule,
     UsuariosModule,

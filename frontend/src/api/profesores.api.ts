@@ -2,14 +2,12 @@ import { api } from './client';
 import type { ProfesorItem } from '@/types/jefe';
 
 export interface NuevoProfesor {
-  email: string;
   password: string;
   nombre: string;
   apellidoPaterno: string;
   apellidoMaterno?: string;
-  telefono?: string;
-  numeroEmpleado: string;
-  departamento?: string;
+  telefono: string;
+  departamento: string;
   especialidad?: string;
 }
 
@@ -19,7 +17,7 @@ export const profesoresApi = {
     return data;
   },
 
-  async alta(dto: NuevoProfesor) {
+  async alta(dto: NuevoProfesor): Promise<{ id: string; email: string; numeroEmpleado: string }> {
     const { data } = await api.post('/profesores', dto);
     return data;
   },

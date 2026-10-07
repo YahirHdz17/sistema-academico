@@ -1,10 +1,9 @@
 import {
-  Body, Controller, Delete, Get, HttpCode, Ip, Param, ParseUUIDPipe,
-  Patch, Post, Put, Query,
+  Body, Controller, Delete, Get, HttpCode, Ip, Param, ParseUUIDPipe, Patch, Post, Query,
 } from '@nestjs/common';
 import { UsuariosService } from './usuarios.service';
 import {
-  AsignarRolesDto, CreateUsuarioDto, ListUsuariosQuery, UpdateUsuarioDto,
+  ConvertirProfesorDto, CreateUsuarioDto, ListUsuariosQuery, UpdateUsuarioDto,
 } from './dto/usuarios.dto';
 import { CurrentUser, Permisos } from '../../common/decorators';
 import { AuthUser } from '../../common/interfaces/auth.interfaces';
@@ -38,19 +37,20 @@ export class UsuariosController {
     return this.service.actualizar(id, dto, user, ip);
   }
 
-  /** Baja lógica: desactiva al usuario y revoca su sesión (no borra historial) */
+  /** Baja lógica: desactiva al usuario y revoca su sesión */
   @Delete(':id') @HttpCode(200) @Permisos('usuarios:gestionar')
   desactivar(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser, @Ip() ip: string) {
     return this.service.actualizar(id, { activo: false }, user, ip);
   }
 
-  @Put(':id/roles') @Permisos('roles:asignar')
-  asignarRoles(
+  /** Único cambio de rol permitido: Jefe de Carrera -> Profesor */
+  @Post(':id/convertir-profesor') @HttpCode(200) @Permisos('usuarios:gestionar')
+  convertir(
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: AsignarRolesDto,
+    @Body() dto: ConvertirProfesorDto,
     @CurrentUser() user: AuthUser,
     @Ip() ip: string,
   ) {
-    return this.service.asignarRoles(id, dto.roles, user, ip);
+    return this.service.convertirJefeEnProfesor(id, dto, user, ip);
   }
 }

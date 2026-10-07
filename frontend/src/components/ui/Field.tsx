@@ -7,12 +7,12 @@ type Props = {
   value: string;
   onChange: (valor: string) => void;
   hint?: string;
+  error?: string;
 } & Omit<InputHTMLAttributes<HTMLInputElement>, 'id' | 'value' | 'onChange'>;
 
-/** Input de texto con etiqueta. Importar: import Field from '@/components/ui/Field' */
-export default function Field({ id, label, value, onChange, hint, ...rest }: Props) {
+export default function Field({ id, label, value, onChange, hint, error, ...rest }: Props) {
   return (
-    <FormField label={label} htmlFor={id} hint={hint}>
+    <FormField label={label} htmlFor={id} hint={hint} error={error}>
       <input id={id} className="input" value={value} onChange={(e) => onChange(e.target.value)} {...rest} />
     </FormField>
   );

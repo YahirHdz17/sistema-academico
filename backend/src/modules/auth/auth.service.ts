@@ -116,13 +116,18 @@ export class AuthService {
   }
 
   // --------------------------------------------------------------- ME
-  async me(userId: string) {
+    async me(userId: string) {
     const { rows } = await this.db.query(
       `SELECT id, email, nombre, apellido_paterno, apellido_materno, telefono
          FROM usuarios WHERE id = $1`,
       [userId],
     );
-    return { ...rows[0], roles: await this.obtenerRoles(userId) };
+    const jefe = await this.db.query(`SELECT carrera FROM jefes_carrera WHERE usuario_id = $1`, [userId]);
+    return {
+      ...rows[0],
+      roles: await this.obtenerRoles(userId),
+      carrera: jefe.rows[0]?.carrera ?? null,
+    };
   }
 
   // --------------------------------------------------------- helpers

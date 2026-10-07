@@ -11,6 +11,8 @@ import type { Column } from '@/components/ui';
 import Field from '@/components/ui/Field';
 import { useAsync } from '@/hooks/useAsync';
 import type { GrupoProfesor } from '@/types/profesor';
+import { catalogosApi } from '@/api/catalogos.api';
+import { useAuth } from '@/hooks/useAuth';
 
 const sinAcentos = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
@@ -50,7 +52,9 @@ export default function GestionGrupos() {
   const grupos = data?.grupos ?? [];
   const profesores = data?.profesores ?? [];
   const periodos = useMemo(() => [...new Set(grupos.map((g) => g.periodo))], [grupos]);
-  const carreras = useMemo(() => [...new Set(grupos.map((g) => g.carrera))], [grupos]);
+  const { user } = useAuth();
+  const catalogos = useAsync(() => catalogosApi.obtener());
+  const carreras = (catalogos.data?.carreras ?? []).map((c) => c.nombre);
 
   const lista = useMemo(() => {
     const q = sinAcentos(busqueda.trim());
@@ -65,7 +69,7 @@ export default function GestionGrupos() {
   const set = (campo: keyof FormGrupo) => (valor: string) => setForm((f) => ({ ...f, [campo]: valor }));
 
   function abrirNuevo() {
-    setForm(VACIO);
+    setForm({ ...VACIO, carrera: user?.carrera ?? '' });
     setErrForm('');
     setModal({ editando: null });
   }
@@ -249,13 +253,15 @@ export default function GestionGrupos() {
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <Field id="g-carrera" label="Carrera" required maxLength={120} list="lista-carreras"
-                     value={form.carrera} onChange={set('carrera')} />
-              <datalist id="lista-carreras">
-                {carreras.map((c) => <option key={c} value={c} />)}
-              </datalist>
-            </div>
+              <FormField label="Carrera" htmlFor="g-carrera" hint={user?.carrera ? 'Solo puedes crear grupos de tu carrera' : undefined}>
+              <select
+                id="g-carrera" className="input" required disabled={!!user?.carrera}
+                value={form.carrera} onChange={(e) => set('carrera')(e.target.value)}
+              >
+                <option value="">Selecciona una carrera…</option>
+                {carreras.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </FormField>
             <Field
               id="g-periodo" label="Periodo" required placeholder="2026-2" pattern="\d{4}-[1-3]"
               title="Formato AAAA-N, por ejemplo 2026-2" hint="Formato AAAA-N (ej. 2026-2)"

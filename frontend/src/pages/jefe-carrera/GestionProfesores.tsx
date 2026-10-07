@@ -1,13 +1,15 @@
 import { FormEvent, useMemo, useState } from 'react';
 import { Pencil, Plus, Search, UserCheck, UserMinus } from 'lucide-react';
+import { catalogosApi } from '@/api/catalogos.api';
 import { getErrorMessage } from '@/api/client';
 import { NuevoProfesor, profesoresApi } from '@/api/profesores.api';
 import {
-  Alert, Badge, Button, Card, CardBody, ConfirmDialog, DataTable, Modal, PageHeader,
+  Alert, Badge, Button, Card, CardBody, ConfirmDialog, DataTable, FormField, Modal, PageHeader,
 } from '@/components/ui';
 import type { Column } from '@/components/ui';
 import Field from '@/components/ui/Field';
 import { useAsync } from '@/hooks/useAsync';
+import { MSG_TELEFONO, soloDigitos, TELEFONO_VALIDO } from '@/lib/correo';
 import type { ProfesorItem } from '@/types/jefe';
 
 const sinAcentos = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -15,16 +17,18 @@ const nombreCompleto = (p: ProfesorItem) =>
   [p.nombre, p.apellido_paterno, p.apellido_materno].filter(Boolean).join(' ');
 
 const VACIO = {
-  email: '', password: '', nombre: '', apellidoPaterno: '', apellidoMaterno: '',
-  telefono: '', numeroEmpleado: '', departamento: '', especialidad: '',
+  password: '', nombre: '', apellidoPaterno: '', apellidoMaterno: '',
+  telefono: '', departamento: '', especialidad: '',
 };
 type FormAlta = typeof VACIO;
-
 type Filtro = 'ACTIVOS' | 'BAJAS' | 'TODOS';
 type Accion = { tipo: 'baja' | 'reactivar'; prof: ProfesorItem };
 
 export default function GestionProfesores() {
   const { data, loading, error, reload } = useAsync(() => profesoresApi.listar());
+  const catalogos = useAsync(() => catalogosApi.obtener());
+  const departamentos = catalogos.data?.departamentos ?? [];
+
   const [filtro, setFiltro] = useState<Filtro>('ACTIVOS');
   const [busqueda, setBusqueda] = useState('');
   const [aviso, setAviso] = useState<{ tipo: 'success' | 'error'; texto: string } | null>(null);
@@ -67,23 +71,24 @@ export default function GestionProfesores() {
   async function crear(e: FormEvent) {
     e.preventDefault();
     setErrAlta('');
+    if (!TELEFONO_VALIDO.test(form.telefono)) return setErrAlta(MSG_TELEFONO);
     setCreando(true);
     try {
-      const opc = (v: string) => v.trim() || undefined;
       const dto: NuevoProfesor = {
-        email: form.email.trim(),
         password: form.password,
         nombre: form.nombre.trim(),
         apellidoPaterno: form.apellidoPaterno.trim(),
-        apellidoMaterno: opc(form.apellidoMaterno),
-        telefono: opc(form.telefono),
-        numeroEmpleado: form.numeroEmpleado.trim(),
-        departamento: opc(form.departamento),
-        especialidad: opc(form.especialidad),
+        apellidoMaterno: form.apellidoMaterno.trim() || undefined,
+        telefono: form.telefono,
+        departamento: form.departamento,
+        especialidad: form.especialidad.trim() || undefined,
       };
-      await profesoresApi.alta(dto);
+      const r = await profesoresApi.alta(dto);
       setAltaAbierta(false);
-      setAviso({ tipo: 'success', texto: 'Profesor dado de alta correctamente' });
+      setAviso({
+        tipo: 'success',
+        texto: `Profesor dado de alta. Correo de acceso: ${r.email} · No. de empleado: ${r.numeroEmpleado}`,
+      });
       await reload();
     } catch (err) {
       setErrAlta(getErrorMessage(err, 'No se pudo dar de alta al profesor'));
@@ -105,10 +110,7 @@ export default function GestionProfesores() {
     setErrEdit('');
     setGuardando(true);
     try {
-      await profesoresApi.actualizar(editando.id, {
-        departamento: depto.trim(),
-        especialidad: espec.trim(),
-      });
+      await profesoresApi.actualizar(editando.id, { departamento: depto, especialidad: espec.trim() });
       setEditando(null);
       setAviso({ tipo: 'success', texto: 'Datos del profesor actualizados' });
       await reload();
@@ -125,10 +127,7 @@ export default function GestionProfesores() {
     try {
       if (accion.tipo === 'baja') {
         const r = await profesoresApi.baja(accion.prof.id);
-        setAviso({
-          tipo: 'success',
-          texto: `Profesor dado de baja. Grupos que quedaron sin profesor: ${r.gruposSinProfesor}`,
-        });
+        setAviso({ tipo: 'success', texto: `Profesor dado de baja. Grupos que quedaron sin profesor: ${r.gruposSinProfesor}` });
       } else {
         await profesoresApi.reactivar(accion.prof.id);
         setAviso({ tipo: 'success', texto: 'Profesor reactivado. Reasigna sus grupos si es necesario.' });
@@ -185,6 +184,15 @@ export default function GestionProfesores() {
     },
   ];
 
+  const selectDepto = (id: string, valor: string, onChange: (v: string) => void) => (
+    <FormField label="Departamento" htmlFor={id}>
+      <select id={id} className="input" required value={valor} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Selecciona un departamento…</option>
+        {departamentos.map((d) => <option key={d} value={d}>{d}</option>)}
+      </select>
+    </FormField>
+  );
+
   return (
     <>
       <PageHeader
@@ -200,15 +208,11 @@ export default function GestionProfesores() {
           <div className="relative w-full max-w-xs">
             <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
             <input
-              className="input pl-9" aria-label="Buscar profesor"
-              placeholder="Nombre, correo o no. de empleado"
+              className="input pl-9" aria-label="Buscar profesor" placeholder="Nombre, correo o no. de empleado"
               value={busqueda} onChange={(e) => setBusqueda(e.target.value)}
             />
           </div>
-          <select
-            className="input w-40" aria-label="Filtrar por estatus"
-            value={filtro} onChange={(e) => setFiltro(e.target.value as Filtro)}
-          >
+          <select className="input w-40" aria-label="Filtrar por estatus" value={filtro} onChange={(e) => setFiltro(e.target.value as Filtro)}>
             <option value="ACTIVOS">Activos</option>
             <option value="BAJAS">Dados de baja</option>
             <option value="TODOS">Todos</option>
@@ -218,10 +222,7 @@ export default function GestionProfesores() {
         {error ? (
           <CardBody><Alert variant="error">{error}</Alert></CardBody>
         ) : (
-          <DataTable
-            columns={columnas} data={lista} rowKey={(p) => p.id} loading={loading}
-            emptyMessage="No hay profesores que coincidan"
-          />
+          <DataTable columns={columnas} data={lista} rowKey={(p) => p.id} loading={loading} emptyMessage="No hay profesores que coincidan" />
         )}
       </Card>
 
@@ -240,6 +241,7 @@ export default function GestionProfesores() {
       >
         <form id="form-alta-prof" onSubmit={crear} className="space-y-4">
           {errAlta && <Alert variant="error">{errAlta}</Alert>}
+          <Alert variant="info">El correo (nombre@profesor.sistema.com) y el número de empleado se generan automáticamente.</Alert>
 
           <div className="grid gap-4 sm:grid-cols-3">
             <Field id="p-nombre" label="Nombre" required maxLength={100} value={form.nombre} onChange={set('nombre')} />
@@ -248,18 +250,16 @@ export default function GestionProfesores() {
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field id="p-email" label="Correo electrónico" type="email" required autoComplete="off"
-                   value={form.email} onChange={set('email')} />
-            <Field id="p-tel" label="Teléfono" maxLength={20} value={form.telefono} onChange={set('telefono')} />
+            <Field
+              id="p-tel" label="Teléfono (10 dígitos)" required inputMode="numeric" maxLength={10}
+              pattern="[0-9]{10}" title={MSG_TELEFONO}
+              value={form.telefono} onChange={(v) => set('telefono')(soloDigitos(v))}
+              error={form.telefono && form.telefono.length !== 10 ? MSG_TELEFONO : undefined}
+            />
+            {selectDepto('p-depto', form.departamento, set('departamento'))}
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-3">
-            <Field id="p-num" label="No. de empleado" required maxLength={20}
-                   value={form.numeroEmpleado} onChange={set('numeroEmpleado')} />
-            <Field id="p-depto" label="Departamento" maxLength={100} value={form.departamento} onChange={set('departamento')} />
-            <Field id="p-esp" label="Especialidad" maxLength={100} value={form.especialidad} onChange={set('especialidad')} />
-          </div>
-
+          <Field id="p-esp" label="Especialidad" maxLength={100} value={form.especialidad} onChange={set('especialidad')} />
           <Field
             id="p-pass" label="Contraseña inicial" type="password" required minLength={8} maxLength={128}
             autoComplete="new-password" hint="Mínimo 8 caracteres. Compártela de forma segura con el profesor."
@@ -285,7 +285,7 @@ export default function GestionProfesores() {
           <p className="text-sm text-slate-600">
             <strong>{editando && nombreCompleto(editando)}</strong> · {editando?.numero_empleado}
           </p>
-          <Field id="e-depto" label="Departamento" maxLength={100} value={depto} onChange={setDepto} />
+          {selectDepto('e-depto', depto, setDepto)}
           <Field id="e-esp" label="Especialidad" maxLength={100} value={espec} onChange={setEspec} />
         </form>
       </Modal>

@@ -7,6 +7,7 @@ export interface User {
   nombre: string; // nombre + apellido paterno
   roles: Rol[];
   permisos: string[];
+  carrera: string | null;
 }
 
 /** Respuestas crudas del backend */
@@ -25,4 +26,5 @@ export interface MeResponse {
   telefono: string | null;
   roles: Rol[];
   permisos: string[];
+  carrera: string | null;
 }

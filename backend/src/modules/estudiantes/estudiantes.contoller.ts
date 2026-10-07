@@ -15,9 +15,9 @@ export class EstudiantesController {
   }
 
   /** Jefe de carrera (para asignar a grupos) y Admin */
-  @Get() @Permisos('grupos:asignar_alumnos', 'usuarios:gestionar')
-  listar(@Query() q: ListEstudiantesQuery) {
-    return this.service.listar(q);
+    @Get() @Permisos('grupos:asignar_alumnos', 'usuarios:gestionar')
+  listar(@Query() q: ListEstudiantesQuery, @CurrentUser() user: AuthUser) {
+    return this.service.listar(q, user);
   }
 
   @Patch(':id') @Permisos('usuarios:gestionar')
