@@ -246,7 +246,11 @@ export default function GestionGrupos() {
           {errForm && <Alert variant="error">{errForm}</Alert>}
 
           <div className="grid gap-4 sm:grid-cols-3">
-            <Field id="g-clave" label="Clave" required maxLength={20} value={form.clave} onChange={set('clave')} />
+            <Field id="g-clave" label="Clave" required inputMode="numeric" maxLength={5}
+            pattern="[0-9]{5}" title="La clave debe tener exactamente 5 dígitos"
+            hint="5 dígitos"
+            value={form.clave} onChange={(v) => set('clave')(v.replace(/\D/g, '').slice(0, 5))}
+            />
             <div className="sm:col-span-2">
               <Field id="g-materia" label="Materia" required maxLength={150} value={form.materia} onChange={set('materia')} />
             </div>

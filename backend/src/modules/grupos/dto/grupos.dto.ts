@@ -6,7 +6,7 @@ import {
 const PERIODO = /^\d{4}-[1-3]$/; // ej. 2026-2
 
 export class CreateGrupoDto {
-  @IsString() @MaxLength(20) clave: string;
+  @Matches(/^\d{5}$/, { message: 'La clave debe tener exactamente 5 dígitos' }) clave: string;
   @IsString() @MaxLength(150) materia: string;
   @IsString() @MaxLength(120) carrera: string;
   @Matches(PERIODO, { message: 'periodo debe tener formato AAAA-N (ej. 2026-2)' }) periodo: string;
@@ -15,7 +15,7 @@ export class CreateGrupoDto {
 }
 
 export class UpdateGrupoDto {
-  @IsOptional() @IsString() @MaxLength(20) clave?: string;
+  @IsOptional() @Matches(/^\d{5}$/, { message: 'La clave debe tener exactamente 5 dígitos' }) clave?: string;
   @IsOptional() @IsString() @MaxLength(150) materia?: string;
   @IsOptional() @IsString() @MaxLength(120) carrera?: string;
   @IsOptional() @Matches(PERIODO) periodo?: string;
