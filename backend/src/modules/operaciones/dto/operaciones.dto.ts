@@ -9,7 +9,7 @@ class ConfirmacionDto {
 }
 
 export class CerrarPeriodoDto extends ConfirmacionDto {
-  @Matches(/^\d{4}-[1-3]$/) periodo: string;
+  @Matches(/^(ENE-JUN|AGO-DIC) \d{4}$/) periodo: string;
 }
 
 export class LimpiarCalificacionDto extends ConfirmacionDto {

@@ -102,8 +102,8 @@ function CerrarPeriodo() {
       }}
     >
       <Field
-        id="op-periodo" label="Periodo" required placeholder="2026-2" pattern="\d{4}-[1-3]"
-        title="Formato AAAA-N, por ejemplo 2026-2" hint="Formato AAAA-N (ej. 2026-2)"
+        id="op-periodo" label="Periodo" required placeholder="ENE-JUN 2026" pattern="^(ENE-JUN|AGO-DIC) \d{4}$"
+        title="Formato ENE-JUN AAAA o AGO-DIC AAAA" hint="Formato ENE-JUN AAAA o AGO-DIC AAAA (ej. ENE-JUN 2026)"
         value={periodo} onChange={setPeriodo}
       />
     </OperacionCard>

@@ -28,6 +28,7 @@ interface FormGrupo {
 }
 
 const VACIO: FormGrupo = { clave: '', materia: '', carrera: '', periodo: '', profesorId: '', cupoMaximo: '40' };
+const OPCIONES_PERIODO = [ANIO - 1, ANIO, ANIO + 1].flatMap((a) => [`ENE-JUN ${a}`, `AGO-DIC ${a}`]);
 
 export default function GestionGrupos() {
   // Grupos y profesores se cargan juntos (el select de profesor solo muestra activos)
@@ -282,11 +283,16 @@ export default function GestionGrupos() {
                 {carreras.map((c) => <option key={c} value={c}>{c}</option>)}
               </select>
             </FormField>
-            <Field
-              id="g-periodo" label="Periodo" required placeholder="2026-2" pattern="\d{4}-[1-3]"
-              title="Formato AAAA-N, por ejemplo 2026-2" hint="Formato AAAA-N (ej. 2026-2)"
-              value={form.periodo} onChange={set('periodo')}
-            />
+            
+               <FormField label="Periodo" htmlFor="g-periodo">
+                <select id="g-periodo" className="input" required value={form.periodo}
+                  onChange={(e) => set('periodo')(e.target.value)}>
+                    <option value="">Selecciona un periodo…</option>
+                    {(form.periodo && !OPCIONES_PERIODO.includes(form.periodo)
+                      ? [form.periodo, ...OPCIONES_PERIODO] : OPCIONES_PERIODO
+                      ).map((p) => <option key={p} value={p}>{p}</option>)}
+                  </select>
+               </FormField>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
