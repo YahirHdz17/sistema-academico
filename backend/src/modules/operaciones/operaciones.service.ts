@@ -58,7 +58,8 @@ export class OperacionesService {
         async (c) => {
           const r = await c.query(
             `UPDATE calificaciones
-                SET parcial_1 = NULL, parcial_2 = NULL, parcial_3 = NULL, final = NULL,
+                                SET parcial_1 = NULL, parcial_2 = NULL, parcial_3 = NULL,
+                    parcial_4 = NULL, parcial_5 = NULL, final = NULL,
                     observaciones = $2, registrado_por = $3
               WHERE id = $1 RETURNING id`,
             [dto.calificacionId, `Limpiada por administrador: ${dto.motivo}`, user.userId],

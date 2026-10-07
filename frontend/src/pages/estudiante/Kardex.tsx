@@ -14,6 +14,8 @@ const columnas: Column<CalificacionKardex>[] = [
   { key: 'parcial_1', header: 'Parcial 1', render: (r) => nota(r.parcial_1) },
   { key: 'parcial_2', header: 'Parcial 2', render: (r) => nota(r.parcial_2) },
   { key: 'parcial_3', header: 'Parcial 3', render: (r) => nota(r.parcial_3) },
+    { key: 'parcial_4', header: 'Parcial 4', render: (r) => nota(r.parcial_4) },
+  { key: 'parcial_5', header: 'Parcial 5', render: (r) => nota(r.parcial_5) },
   {
     key: 'final',
     header: 'Final',

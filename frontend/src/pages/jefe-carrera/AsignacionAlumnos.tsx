@@ -17,7 +17,7 @@ const nombreAlumno = (a: { nombre: string; apellido_paterno: string; apellido_ma
   [a.apellido_paterno, a.apellido_materno, a.nombre].filter(Boolean).join(' ');
 
 const tieneNotas = (a: AlumnoGrupo) =>
-  [a.parcial_1, a.parcial_2, a.parcial_3, a.final].some((n) => n !== null);
+  [a.parcial_1, a.parcial_2, a.parcial_3, a.parcial_4, a.parcial_5, a.final].some((n) => n !== null);
 
 type Aviso = { tipo: 'success' | 'error'; texto: string } | null;
 

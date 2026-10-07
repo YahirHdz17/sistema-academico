@@ -29,6 +29,8 @@ const columnas: Column<AlumnoGrupo>[] = [
   { key: 'parcial_1', header: 'P1', render: (a) => nota(a.parcial_1) },
   { key: 'parcial_2', header: 'P2', render: (a) => nota(a.parcial_2) },
   { key: 'parcial_3', header: 'P3', render: (a) => nota(a.parcial_3) },
+    { key: 'parcial_4', header: 'P4', render: (a) => nota(a.parcial_4) },
+  { key: 'parcial_5', header: 'P5', render: (a) => nota(a.parcial_5) },
   {
     key: 'final',
     header: 'Final',

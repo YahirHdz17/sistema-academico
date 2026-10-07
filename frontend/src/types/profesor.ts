@@ -23,6 +23,8 @@ export interface AlumnoGrupo {
   parcial_1: number | null;
   parcial_2: number | null;
   parcial_3: number | null;
+  parcial_4: number | null;
+  parcial_5: number | null;
   final: number | null;
   observaciones: string | null;
 }

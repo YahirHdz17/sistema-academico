@@ -144,7 +144,8 @@ export class GruposService {
     const { rows } = await this.db.query(
       `SELECT e.id AS estudiante_id, e.matricula, u.nombre, u.apellido_paterno, u.apellido_materno,
               u.email, i.id AS inscripcion_id, c.id AS calificacion_id,
-              c.parcial_1, c.parcial_2, c.parcial_3, c.final, c.observaciones
+                            c.parcial_1, c.parcial_2, c.parcial_3, c.parcial_4, c.parcial_5,
+              c.final, c.observaciones
          FROM inscripciones_grupos i
          JOIN estudiantes e ON e.id = i.estudiante_id
          JOIN usuarios u    ON u.id = e.usuario_id
@@ -215,9 +216,9 @@ export class GruposService {
         async (c) => {
           const r = await c.query(
             `SELECT i.id, g.carrera,
-                    COALESCE(c.parcial_1 IS NOT NULL OR c.parcial_2 IS NOT NULL
-                          OR c.parcial_3 IS NOT NULL OR c.final IS NOT NULL, FALSE) AS con_notas
-               FROM inscripciones_grupos i
+                                        COALESCE(c.parcial_1 IS NOT NULL OR c.parcial_2 IS NOT NULL
+                          OR c.parcial_3 IS NOT NULL OR c.parcial_4 IS NOT NULL
+                          OR c.parcial_5 IS NOT NULL OR c.final IS NOT NULL, FALSE) AS con_notas               FROM inscripciones_grupos i
                JOIN grupos g ON g.id = i.grupo_id
           LEFT JOIN calificaciones c ON c.inscripcion_id = i.id
               WHERE i.grupo_id = $1 AND i.estudiante_id = $2`,

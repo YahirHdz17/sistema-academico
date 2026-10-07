@@ -158,6 +158,8 @@ CREATE TABLE calificaciones (
     parcial_1       NUMERIC(5,2),
     parcial_2       NUMERIC(5,2),
     parcial_3       NUMERIC(5,2),
+    parcial_4       NUMERIC(5,2),
+    parcial_5       NUMERIC(5,2),
     final           NUMERIC(5,2),
     observaciones   TEXT,
     registrado_por  UUID REFERENCES usuarios(id) ON DELETE SET NULL,
@@ -168,6 +170,8 @@ CREATE TABLE calificaciones (
     CONSTRAINT chk_cal_parcial_1 CHECK (parcial_1 IS NULL OR parcial_1 BETWEEN 0 AND 100),
     CONSTRAINT chk_cal_parcial_2 CHECK (parcial_2 IS NULL OR parcial_2 BETWEEN 0 AND 100),
     CONSTRAINT chk_cal_parcial_3 CHECK (parcial_3 IS NULL OR parcial_3 BETWEEN 0 AND 100),
+    CONSTRAINT chk_cal_parcial_4 CHECK (parcial_4 IS NULL OR parcial_4 BETWEEN 0 AND 100),
+    CONSTRAINT chk_cal_parcial_5 CHECK (parcial_5 IS NULL OR parcial_5 BETWEEN 0 AND 100),
     CONSTRAINT chk_cal_final     CHECK (final     IS NULL OR final     BETWEEN 0 AND 100)
 );
 CREATE TRIGGER trg_calificaciones_updated BEFORE UPDATE ON calificaciones

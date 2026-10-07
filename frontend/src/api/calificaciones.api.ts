@@ -6,7 +6,8 @@ export interface ActualizarCalificacion {
   parcial1?: number | null;
   parcial2?: number | null;
   parcial3?: number | null;
-  final?: number | null;
+  parcial4?: number | null;
+  parcial5?: number | null;
   observaciones?: string | null;
 }
 
