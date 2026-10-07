@@ -26,7 +26,7 @@ interface FormGrupo {
   profesorId: string; // '' = sin profesor
   cupoMaximo: string;
 }
-
+const ANIO = new Date().getFullYear();
 const VACIO: FormGrupo = { clave: '', materia: '', carrera: '', periodo: '', profesorId: '', cupoMaximo: '40' };
 const OPCIONES_PERIODO = [ANIO - 1, ANIO, ANIO + 1].flatMap((a) => [`ENE-JUN ${a}`, `AGO-DIC ${a}`]);
 
@@ -271,6 +271,7 @@ export default function GestionGrupos() {
                 </select>
               </FormField>
             </div>
+          </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
               <FormField label="Carrera" htmlFor="g-carrera" hint={user?.carrera ? 'Solo puedes crear grupos de tu carrera' : undefined}>
