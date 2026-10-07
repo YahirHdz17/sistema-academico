@@ -13,6 +13,8 @@ import { useAsync } from '@/hooks/useAsync';
 import type { GrupoProfesor } from '@/types/profesor';
 import { catalogosApi } from '@/api/catalogos.api';
 import { useAuth } from '@/hooks/useAuth';
+import { MATERIAS_POR_CARRERA } from '@/config/catalogos';
+
 
 const sinAcentos = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
@@ -55,6 +57,12 @@ export default function GestionGrupos() {
   const { user } = useAuth();
   const catalogos = useAsync(() => catalogosApi.obtener());
   const carreras = (catalogos.data?.carreras ?? []).map((c) => c.nombre);
+
+  const materiasDeCarrera = MATERIAS_POR_CARRERA[form.carrera] ?? [];
+  const opcionesMateria =
+    form.materia && !materiasDeCarrera.includes(form.materia)
+      ? [form.materia, ...materiasDeCarrera]
+      : materiasDeCarrera;
 
   const lista = useMemo(() => {
     const q = sinAcentos(busqueda.trim());
@@ -252,15 +260,23 @@ export default function GestionGrupos() {
             value={form.clave} onChange={(v) => set('clave')(v.replace(/\D/g, '').slice(0, 5))}
             />
             <div className="sm:col-span-2">
-              <Field id="g-materia" label="Materia" required maxLength={150} value={form.materia} onChange={set('materia')} />
+              <FormField label="Materia" htmlFor="g-materia">
+                <select
+                  id="g-materia" className="input" required
+                  value={form.materia} onChange={(e) => set('materia')(e.target.value)}
+                >
+                  <option value="">Selecciona una materia…</option>
+                  {opcionesMateria.map((m) => <option key={m} value={m}>{m}</option>)}
+                </select>
+              </FormField>
             </div>
-          </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
               <FormField label="Carrera" htmlFor="g-carrera" hint={user?.carrera ? 'Solo puedes crear grupos de tu carrera' : undefined}>
               <select
                 id="g-carrera" className="input" required disabled={!!user?.carrera}
-                value={form.carrera} onChange={(e) => set('carrera')(e.target.value)}
+                value={form.carrera}
+                onChange={(e) => setForm((f) => ({ ...f, carrera: e.target.value, materia: '' }))}
               >
                 <option value="">Selecciona una carrera…</option>
                 {carreras.map((c) => <option key={c} value={c}>{c}</option>)}
