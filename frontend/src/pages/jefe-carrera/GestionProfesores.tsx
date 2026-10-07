@@ -198,7 +198,6 @@ export default function GestionProfesores() {
       <PageHeader
         titulo="Gestión de Profesores"
         descripcion="Alta, edición, baja y reactivación de profesores"
-        acciones={<Button onClick={abrirAlta}><Plus className="h-4 w-4" /> Alta de profesor</Button>}
       />
 
       {aviso && <div className="mb-4"><Alert variant={aviso.tipo}>{aviso.texto}</Alert></div>}
@@ -225,48 +224,7 @@ export default function GestionProfesores() {
           <DataTable columns={columnas} data={lista} rowKey={(p) => p.id} loading={loading} emptyMessage="No hay profesores que coincidan" />
         )}
       </Card>
-
-      {/* ---------- Alta ---------- */}
-      <Modal
-        open={altaAbierta}
-        onClose={() => !creando && setAltaAbierta(false)}
-        title="Alta de profesor"
-        size="lg"
-        footer={
-          <>
-            <Button variant="outline" onClick={() => setAltaAbierta(false)} disabled={creando}>Cancelar</Button>
-            <Button type="submit" form="form-alta-prof" loading={creando}>Dar de alta</Button>
-          </>
-        }
-      >
-        <form id="form-alta-prof" onSubmit={crear} className="space-y-4">
-          {errAlta && <Alert variant="error">{errAlta}</Alert>}
-          <Alert variant="info">El correo (nombre@profesor.sistema.com) y el número de empleado se generan automáticamente.</Alert>
-
-          <div className="grid gap-4 sm:grid-cols-3">
-            <Field id="p-nombre" label="Nombre" required maxLength={100} value={form.nombre} onChange={set('nombre')} />
-            <Field id="p-ap" label="Apellido paterno" required maxLength={100} value={form.apellidoPaterno} onChange={set('apellidoPaterno')} />
-            <Field id="p-am" label="Apellido materno" maxLength={100} value={form.apellidoMaterno} onChange={set('apellidoMaterno')} />
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field
-              id="p-tel" label="Teléfono (10 dígitos)" required inputMode="numeric" maxLength={10}
-              pattern="[0-9]{10}" title={MSG_TELEFONO}
-              value={form.telefono} onChange={(v) => set('telefono')(soloDigitos(v))}
-              error={form.telefono && form.telefono.length !== 10 ? MSG_TELEFONO : undefined}
-            />
-            {selectDepto('p-depto', form.departamento, set('departamento'))}
-          </div>
-
-          <Field id="p-esp" label="Especialidad" maxLength={100} value={form.especialidad} onChange={set('especialidad')} />
-          <Field
-            id="p-pass" label="Contraseña inicial" type="password" required minLength={8} maxLength={128}
-            autoComplete="new-password" hint="Mínimo 8 caracteres. Compártela de forma segura con el profesor."
-            value={form.password} onChange={set('password')}
-          />
-        </form>
-      </Modal>
+    
 
       {/* ---------- Edición ---------- */}
       <Modal
