@@ -6,13 +6,26 @@ import { Alert, Badge, Button, Card, CardBody, DataTable, Modal, PageHeader } fr
 import type { Column } from '@/components/ui';
 import type { Tone } from '@/components/ui';
 import { formatDateTime } from '@/lib/format';
+import AuditEventos from './AuditEventos';
 import type { AccionAudit, AuditLog } from '@/types/admin';
 import type { Paginado } from '@/types/jefe';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TONO: Record<AccionAudit, Tone> = { INSERT: 'green', UPDATE: 'blue', DELETE: 'red' };
 
+/** Claves iguales a MODULOS_AUDIT del backend (audit.constants.ts) */
+const MODULOS: Record<string, string> = {
+  usuarios: 'Usuarios y roles',
+  perfiles: 'Perfiles (estudiantes, profesores, jefes)',
+  academico: 'Académico (grupos, inscripciones, materias)',
+  calificaciones: 'Calificaciones',
+  documentos: 'Documentos y requerimientos',
+  solicitudes: 'Solicitudes',
+  operaciones: 'Operaciones',
+};
+
 interface Filtros {
+  modulo: string;
   tabla: string;
   accion: string;
   registroId: string;
@@ -20,7 +33,7 @@ interface Filtros {
   desde: string;
   hasta: string;
 }
-const VACIOS: Filtros = { tabla: '', accion: '', registroId: '', usuarioId: '', desde: '', hasta: '' };
+const VACIOS: Filtros = { modulo: '', tabla: '', accion: '', registroId: '', usuarioId: '', desde: '', hasta: '' };
 
 const mostrar = (v: unknown) =>
   v === null || v === undefined ? 'null' : typeof v === 'object' ? JSON.stringify(v) : String(v);
@@ -92,6 +105,7 @@ function Detalle({ log }: { log: AuditLog }) {
 }
 
 export default function AuditLogs() {
+  const [vista, setVista] = useState<'cambios' | 'eventos'>('cambios');
   const [borrador, setBorrador] = useState<Filtros>(VACIOS);
   const [filtros, setFiltros] = useState<Filtros>(VACIOS);
   const [errFiltro, setErrFiltro] = useState('');
@@ -112,6 +126,7 @@ export default function AuditLogs() {
     setError('');
     auditApi
       .listar({
+        modulo: filtros.modulo || undefined,
         tabla: filtros.tabla || undefined,
         accion: filtros.accion || undefined,
         registroId: filtros.registroId || undefined,
@@ -174,11 +189,27 @@ export default function AuditLogs() {
 
   return (
     <>
-      <PageHeader titulo="Audit logs" descripcion="Historial de cambios del sistema (solo lectura)" />
+      <PageHeader titulo="Audit logs" descripcion="Historial de cambios y eventos de seguridad (solo lectura)" />
 
+      <div className="mb-4 flex gap-2" role="tablist" aria-label="Tipo de registro">
+        {([['cambios', 'Cambios en datos'], ['eventos', 'Eventos de seguridad']] as const).map(([clave, texto]) => (
+          <Button
+            key={clave} role="tab" aria-selected={vista === clave}
+            variant={vista === clave ? 'primary' : 'outline'} onClick={() => setVista(clave)}
+          >
+            {texto}
+          </Button>
+        ))}
+      </div>
+
+      {vista === 'eventos' ? <AuditEventos /> : (<>
       <Card>
         <CardBody className="space-y-3 border-b border-slate-100">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+            <select className="input" aria-label="Módulo" value={borrador.modulo} onChange={(e) => set('modulo')(e.target.value)}>
+              <option value="">Todos los módulos</option>
+              {Object.entries(MODULOS).map(([clave, texto]) => <option key={clave} value={clave}>{texto}</option>)}
+            </select>
             <select className="input" aria-label="Tabla" value={borrador.tabla} onChange={(e) => set('tabla')(e.target.value)}>
               <option value="">Todas las tablas</option>
               {tablas.map((t) => <option key={t} value={t}>{t}</option>)}
@@ -219,6 +250,7 @@ export default function AuditLogs() {
       <Modal open={!!detalle} onClose={() => setDetalle(null)} title="Detalle del registro" size="xl">
         {detalle && <Detalle log={detalle} />}
       </Modal>
+      </>)}
     </>
   );
 }

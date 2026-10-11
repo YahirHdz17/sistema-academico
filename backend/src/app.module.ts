@@ -15,10 +15,10 @@ import { DocumentosModule } from './modules/documentos/documentos.module';
 import { SolicitudesModule } from './modules/solicitudes/solicitudes.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { OperacionesModule } from './modules/operaciones/operaciones.module';
+import { HealthModule } from './modules/health/health.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RbacGuard } from './common/guards/rbac.guard';
 import { CatalogosModule } from './modules/catalogos/catalogos.module';
-
 
 @Module({
   imports: [
@@ -38,7 +38,7 @@ import { CatalogosModule } from './modules/catalogos/catalogos.module';
     DocumentosModule,
     SolicitudesModule,
     AuditModule,
-    OperacionesModule,
+    HealthModule,
   ],
   providers: [
     // Orden: 1) rate limit, 2) autenticación JWT, 3) autorización RBAC

@@ -44,3 +44,14 @@ export interface AuditLog {
   ip_origen: string | null;
   created_at: string;
 }
+export interface EventoSeguridad {
+  id: string; // BIGINT: pg lo entrega como string
+  usuario_id: string | null;
+  email: string | null;
+  evento: string;
+  modulo: string | null;
+  ip: string | null;
+  detalle: Record<string, unknown> | null;
+  created_at: string;
+}
+ 
