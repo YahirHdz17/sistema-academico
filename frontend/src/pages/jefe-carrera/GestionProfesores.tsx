@@ -9,15 +9,15 @@ import {
 import type { Column } from '@/components/ui';
 import Field from '@/components/ui/Field';
 import { useAsync } from '@/hooks/useAsync';
-import { MSG_TELEFONO, soloDigitos, TELEFONO_VALIDO } from '@/lib/correo';
 import type { ProfesorItem } from '@/types/jefe';
+import { GMAIL_VALIDO, MSG_GMAIL, MSG_TELEFONO, soloDigitos, TELEFONO_VALIDO } from '@/lib/validaciones';
 
 const sinAcentos = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const nombreCompleto = (p: ProfesorItem) =>
   [p.nombre, p.apellido_paterno, p.apellido_materno].filter(Boolean).join(' ');
 
 const VACIO = {
-  password: '', nombre: '', apellidoPaterno: '', apellidoMaterno: '',
+  email: '', nombre: '', apellidoPaterno: '', apellidoMaterno: '',
   telefono: '', departamento: '', especialidad: '',
 };
 type FormAlta = typeof VACIO;
@@ -62,6 +62,10 @@ export default function GestionProfesores() {
 
   const set = (campo: keyof FormAlta) => (valor: string) => setForm((f) => ({ ...f, [campo]: valor }));
 
+  const emailLimpio = form.email.trim().toLowerCase();
+  const errEmail = emailLimpio && !GMAIL_VALIDO.test(emailLimpio) ? MSG_GMAIL : undefined;
+  const errTel = form.telefono && form.telefono.length !== 10 ? MSG_TELEFONO : undefined;
+
   function abrirAlta() {
     setForm(VACIO);
     setErrAlta('');
@@ -72,10 +76,13 @@ export default function GestionProfesores() {
     e.preventDefault();
     setErrAlta('');
     if (!TELEFONO_VALIDO.test(form.telefono)) return setErrAlta(MSG_TELEFONO);
+    const email = form.email.trim().toLowerCase();
+    if (!GMAIL_VALIDO.test(email)) return setErrAlta(MSG_GMAIL);
+
     setCreando(true);
     try {
       const dto: NuevoProfesor = {
-        password: form.password,
+        email,
         nombre: form.nombre.trim(),
         apellidoPaterno: form.apellidoPaterno.trim(),
         apellidoMaterno: form.apellidoMaterno.trim() || undefined,
@@ -87,7 +94,7 @@ export default function GestionProfesores() {
       setAltaAbierta(false);
       setAviso({
         tipo: 'success',
-        texto: `Profesor dado de alta. Correo de acceso: ${r.email} · No. de empleado: ${r.numeroEmpleado}`,
+        texto: `Profesor dado de alta. La contraseña temporal se envió a ${r.email} · No. de empleado: ${r.numeroEmpleado}`,
       });
       await reload();
     } catch (err) {
@@ -198,6 +205,7 @@ export default function GestionProfesores() {
       <PageHeader
         titulo="Gestión de Profesores"
         descripcion="Alta, edición, baja y reactivación de profesores"
+        acciones={<Button onClick={abrirAlta}><Plus className="h-4 w-4" /> Nuevo profesor</Button>}
       />
 
       {aviso && <div className="mb-4"><Alert variant={aviso.tipo}>{aviso.texto}</Alert></div>}
@@ -224,7 +232,49 @@ export default function GestionProfesores() {
           <DataTable columns={columnas} data={lista} rowKey={(p) => p.id} loading={loading} emptyMessage="No hay profesores que coincidan" />
         )}
       </Card>
-    
+
+      {/* ---------- Alta ---------- */}
+      <Modal
+        open={altaAbierta}
+        onClose={() => !creando && setAltaAbierta(false)}
+        title="Nuevo profesor"
+        size="lg"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setAltaAbierta(false)} disabled={creando}>Cancelar</Button>
+            <Button type="submit" form="form-alta-profesor" loading={creando}>Dar de alta</Button>
+          </>
+        }
+      >
+        <form id="form-alta-profesor" onSubmit={crear} className="space-y-4">
+          {errAlta && <Alert variant="error">{errAlta}</Alert>}
+
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field id="p-nombre" label="Nombre" required maxLength={100} value={form.nombre} onChange={set('nombre')} />
+            <Field id="p-ap" label="Apellido paterno" required maxLength={100} value={form.apellidoPaterno} onChange={set('apellidoPaterno')} />
+            <Field id="p-am" label="Apellido materno" maxLength={100} value={form.apellidoMaterno} onChange={set('apellidoMaterno')} />
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field
+              id="p-tel" label="Teléfono (10 dígitos)" required inputMode="numeric" maxLength={10}
+              pattern="[0-9]{10}" title={MSG_TELEFONO} placeholder="5512345678"
+              value={form.telefono} onChange={(v) => set('telefono')(soloDigitos(v))} error={errTel}
+            />
+            <Field
+              id="a-correo" label="Correo (@gmail.com)" type="email" required maxLength={150}
+              placeholder="nombre@gmail.com" autoComplete="off"
+              value={form.email} onChange={(v) => set('email')(v.replace(/\s/g, ''))}
+              hint="La contraseña temporal se envía a este correo."
+/>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            {selectDepto('p-depto', form.departamento, set('departamento'))}
+            <Field id="p-esp" label="Especialidad" maxLength={100} value={form.especialidad} onChange={set('especialidad')} />
+          </div>
+        </form>
+      </Modal>
 
       {/* ---------- Edición ---------- */}
       <Modal

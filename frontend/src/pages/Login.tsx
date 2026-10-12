@@ -1,9 +1,12 @@
-
-import { FormEvent, useState } from 'react';
-import { GraduationCap, Loader2, Eye, EyeOff } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';import { useAuth } from '@/hooks/useAuth';
+import { FormEvent, useCallback, useState } from 'react';
+import axios from 'axios';
+import { GraduationCap, Loader2, Lock } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '@/hooks/useAuth';
 import { getErrorMessage } from '@/api/client';
 import { homeFor } from '@/routes/roleRoutes';
+import PasswordInput from '@/components/PasswordInput';
+import Turnstile, { TURNSTILE_SITE_KEY } from '@/components/Turnstile';
 
 export default function Login() {
   const { login } = useAuth();
@@ -11,20 +14,37 @@ export default function Login() {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [mostrarPassword, setMostrarPassword] = useState(false);
+  const [website, setWebsite] = useState(''); // honeypot
   const [error, setError] = useState('');
+  const [bloqueada, setBloqueada] = useState(false);
   const [enviando, setEnviando] = useState(false);
+  const [pedirCaptcha, setPedirCaptcha] = useState(false);
+  const [token, setToken] = useState('');
+  const [resetKey, setResetKey] = useState(0);
+  const onToken = useCallback((t: string) => setToken(t), []);
+
+  const captchaVisible = pedirCaptcha && !!TURNSTILE_SITE_KEY;
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setError('');
+    setBloqueada(false);
     setEnviando(true);
 
     try {
-      const user = await login(email.trim(), password);
+      const user = await login(email.trim().toLowerCase(), password, {
+        turnstileToken: token,
+        website,
+      });
       navigate(homeFor(user.roles), { replace: true });
     } catch (err) {
       setError(getErrorMessage(err, 'No se pudo iniciar sesión'));
+      if (axios.isAxiosError(err)) {
+        setBloqueada(err.response?.status === 423);
+        if (err.response?.data?.requiereCaptcha) setPedirCaptcha(true);
+      }
+      setToken('');
+      setResetKey((k) => k + 1);
     } finally {
       setEnviando(false);
     }
@@ -32,138 +52,90 @@ export default function Login() {
 
   return (
     <div className="grid min-h-screen lg:grid-cols-2">
-      {/* Panel azul */}
       <div className="hidden flex-col justify-between bg-gradient-to-br from-brand-900 to-brand-700 p-12 text-white lg:flex">
         <div className="flex items-center gap-3">
           <GraduationCap className="h-9 w-9" />
-          <span className="text-xl font-semibold">
-            Sistema Académico
-          </span>
+          <span className="text-xl font-semibold">Sistema Académico</span>
         </div>
-
         <div>
           <h1 className="text-4xl font-bold leading-tight">
             Gestión académica
             <br />
             simple y segura
           </h1>
-
           <p className="mt-4 max-w-md text-brand-100">
-            Consulta calificaciones, administra grupos y da seguimiento
-            a tus trámites en un solo lugar.
+            Consulta calificaciones, administra grupos y da seguimiento a tus trámites en un solo lugar.
           </p>
         </div>
-
-        <p className="text-sm text-brand-200">
-          © {new Date().getFullYear()} Sistema Académico
-        </p>
+        <p className="text-sm text-brand-200">© {new Date().getFullYear()} Sistema Académico</p>
       </div>
 
-      {/* Formulario */}
       <div className="flex items-center justify-center bg-white px-6 py-12">
-        <form
-          onSubmit={onSubmit}
-          className="w-full max-w-sm space-y-5"
-        >
-          <div className="lg:hidden flex items-center gap-2 text-brand-800">
+        <form onSubmit={onSubmit} className="w-full max-w-sm space-y-5" noValidate={false}>
+          <div className="flex items-center gap-2 text-brand-800 lg:hidden">
             <GraduationCap className="h-8 w-8" />
-            <span className="text-lg font-semibold">
-              Sistema Académico
-            </span>
+            <span className="text-lg font-semibold">Sistema Académico</span>
           </div>
 
           <div>
-            <h2 className="text-2xl font-bold text-brand-900">
-              Iniciar sesión
-            </h2>
-            <p className="mt-1 text-sm text-slate-500">
-              Ingresa con tu correo institucional
-            </p>
+            <h2 className="text-2xl font-bold text-brand-900">Iniciar sesión</h2>
+            <p className="mt-1 text-sm text-slate-500">Ingresa con tu correo registrado</p>
           </div>
 
-          {/* Mensaje de error */}
           {error && (
             <div
               role="alert"
-              className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+              className={
+                bloqueada
+                  ? 'flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800'
+                  : 'rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700'
+              }
             >
-              {error}
+              {bloqueada && <Lock className="mt-0.5 h-4 w-4 shrink-0" />}
+              <span>{error}</span>
             </div>
           )}
 
-          {/* Correo electrónico */}
-          <div>
-            <label htmlFor="email" className="label">
-              Correo electrónico
-            </label>
+          {/* Honeypot: invisible para personas */}
+          <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
+            <label htmlFor="website">No llenar</label>
             <input
-              id="email"
-              type="email"
-              required
-              autoComplete="username"
-              className="input"
-              placeholder="usuario@escuela.edu.mx"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              id="website" name="website" type="text" tabIndex={-1} autoComplete="off"
+              value={website} onChange={(e) => setWebsite(e.target.value)}
             />
           </div>
 
-          {/* Contraseña */}
           <div>
-            <label htmlFor="password" className="label">
-              Contraseña
-            </label>
-
-            <div className="relative">
-              <input
-                id="password"
-                type={mostrarPassword ? 'text' : 'password'}
-                required
-                autoComplete="current-password"
-                className="input pr-12"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-
-              {/* Botón para mostrar u ocultar contraseña */}
-              <button
-                type="button"
-                onClick={() => setMostrarPassword((actual) => !actual)}
-                className="absolute inset-y-0 right-3 flex items-center text-slate-500 hover:text-brand-700"
-                aria-label={
-                  mostrarPassword
-                    ? 'Ocultar contraseña'
-                    : 'Mostrar contraseña'
-                }
-                aria-pressed={mostrarPassword}
-              >
-                {mostrarPassword ? (
-                  <EyeOff className="h-5 w-5" />
-                ) : (
-                  <Eye className="h-5 w-5" />
-                )}
-              </button>
-            </div>
+            <label htmlFor="email" className="label">Correo electrónico</label>
+            <input
+              id="email" type="email" required autoComplete="username" className="input"
+              placeholder="correo@gmail.com" maxLength={254}
+              value={email} onChange={(e) => setEmail(e.target.value.replace(/\s/g, ''))}
+            />
           </div>
-          {/* Enlace para recuperar contraseña */}
+
+          <div>
+            <label htmlFor="password" className="label">Contraseña</label>
+            <PasswordInput
+              id="password" required autoComplete="current-password" maxLength={128}
+              sinEspacios={false} value={password} onChange={setPassword}
+            />
+          </div>
+
           <div className="text-right">
-            <Link
-              to="/forgot-password"
-              className="text-sm font-medium text-brand-700 hover:underline"
-            >
+            <Link to="/forgot-password" className="text-sm font-medium text-brand-700 hover:underline">
               ¿Olvidaste tu contraseña?
             </Link>
           </div>
 
-          {/* Botón para iniciar sesión */}
+          {captchaVisible && <Turnstile onToken={onToken} resetKey={resetKey} />}
+
           <button
             type="submit"
-            disabled={enviando}
+            disabled={enviando || (captchaVisible && !token)}
             className="btn-primary w-full py-2.5"
           >
-            {enviando && (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            )}
+            {enviando && <Loader2 className="h-4 w-4 animate-spin" />}
             {enviando ? 'Ingresando…' : 'Ingresar'}
           </button>
         </form>

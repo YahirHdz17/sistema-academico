@@ -8,13 +8,14 @@ export interface User {
   roles: Rol[];
   permisos: string[];
   carrera: string | null;
+  debeCambiarPassword: boolean;
 }
 
 /** Respuestas crudas del backend */
 export interface LoginResponse {
   accessToken: string;
   refreshToken: string;
-  user: { id: string; email: string; nombre: string; roles: Rol[] };
+  user: { id: string; email: string; nombre: string; roles: Rol[]; debeCambiarPassword: boolean };
 }
 
 export interface MeResponse {
@@ -26,5 +27,8 @@ export interface MeResponse {
   telefono: string | null;
   roles: Rol[];
   permisos: string[];
-  carrera: string | null;
+  carrera: string | null; // carrera del jefe
+  debe_cambiar_password: boolean;
+  estudiante: { numero_control: string; carrera: string; semestre: number } | null;
+  profesor: { numero_empleado: string; departamento: string | null; especialidad: string | null } | null;
 }

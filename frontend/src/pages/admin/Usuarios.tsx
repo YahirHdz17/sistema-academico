@@ -11,7 +11,7 @@ import Field from '@/components/ui/Field';
 import { ROLES } from '@/config/roles';
 import { useAsync } from '@/hooks/useAsync';
 import { useAuth } from '@/hooks/useAuth';
-import { DOMINIO_CORREO, MSG_TELEFONO, normalizarNombre, soloDigitos, TELEFONO_VALIDO } from '@/lib/correo';
+import { GMAIL_VALIDO, MSG_GMAIL, MSG_TELEFONO, soloDigitos, TELEFONO_VALIDO } from '@/lib/validaciones';
 import { formatDateTime } from '@/lib/format';
 import { ROLE_LABEL } from '@/routes/roleRoutes';
 import type { Rol } from '@/types';
@@ -24,7 +24,7 @@ const nombreCompleto = (u: UsuarioItem) =>
 const SEMESTRES = Array.from({ length: 12 }, (_, i) => i + 1);
 
 const VACIO = {
-  nombre: '', apellidoPaterno: '', apellidoMaterno: '', telefono: '', password: '',
+  nombre: '', apellidoPaterno: '', apellidoMaterno: '', telefono: '', email: '',
   rol: '' as Rol | '',
   carrera: '', semestre: '1', departamento: '', especialidad: '',
 };
@@ -81,8 +81,8 @@ export default function Usuarios() {
   const [creando, setCreando] = useState(false);
   const set = (campo: keyof FormCrear) => (valor: string) => setForm((f) => ({ ...f, [campo]: valor }));
 
-  const base = normalizarNombre(form.nombre);
-  const correoPreview = form.rol && base ? `${base}@${DOMINIO_CORREO[form.rol]}` : '—';
+  const emailLimpio = form.email.trim().toLowerCase();
+  const errEmail = emailLimpio && !GMAIL_VALIDO.test(emailLimpio) ? MSG_GMAIL : undefined;
   const errTel = form.telefono && form.telefono.length !== 10 ? MSG_TELEFONO : undefined;
 
   function abrirCrear() {
@@ -100,10 +100,10 @@ export default function Usuarios() {
     setErrCrear('');
     if (!form.rol) return setErrCrear('Selecciona un rol');
     if (!TELEFONO_VALIDO.test(form.telefono)) return setErrCrear(MSG_TELEFONO);
-    if (!base) return setErrCrear('El nombre debe contener letras o números para generar el correo');
+    if (!GMAIL_VALIDO.test(emailLimpio)) return setErrCrear(MSG_GMAIL);
 
     const dto: NuevoUsuario = {
-      password: form.password,
+      email: emailLimpio,
       nombre: form.nombre.trim(),
       apellidoPaterno: form.apellidoPaterno.trim(),
       apellidoMaterno: form.apellidoMaterno.trim() || undefined,
@@ -127,7 +127,7 @@ export default function Usuarios() {
         : r.numeroEmpleado
           ? ` · No. de empleado: ${r.numeroEmpleado}`
           : '';
-      setAviso({ tipo: 'success', texto: `Usuario creado. Correo de acceso: ${r.email}${extra}` });
+      setAviso({ tipo: 'success', texto: `Usuario creado. La contraseña temporal se envió a ${r.email}${extra}` });
       recargar();
     } catch (err) {
       setErrCrear(getErrorMessage(err, 'No se pudo crear el usuario'));
@@ -138,7 +138,7 @@ export default function Usuarios() {
 
   // ---- Editar ----
   const [editando, setEditando] = useState<UsuarioItem | null>(null);
-  const [ed, setEd] = useState({ nombre: '', apellidoPaterno: '', apellidoMaterno: '', telefono: '', password: '' });
+  const [ed, setEd] = useState({ nombre: '', apellidoPaterno: '', apellidoMaterno: '', telefono: '' });
   const [errEdit, setErrEdit] = useState('');
   const [guardando, setGuardando] = useState(false);
 
@@ -149,7 +149,6 @@ export default function Usuarios() {
       apellidoPaterno: u.apellido_paterno,
       apellidoMaterno: u.apellido_materno ?? '',
       telefono: u.telefono ?? '',
-      password: '',
     });
     setErrEdit('');
   }
@@ -166,12 +165,11 @@ export default function Usuarios() {
         apellidoPaterno: ed.apellidoPaterno.trim(),
         apellidoMaterno: ed.apellidoMaterno.trim(),
         telefono: ed.telefono || undefined,
-        password: ed.password || undefined,
       });
       setEditando(null);
       setAviso({
         tipo: 'success',
-        texto: ed.password ? 'Usuario actualizado. Su sesión fue cerrada por el cambio de contraseña.' : 'Usuario actualizado',
+        texto: 'Usuario actualizado',
       });
       recargar();
     } catch (err) {
@@ -206,7 +204,7 @@ export default function Usuarios() {
       setConvertir(null);
       setAviso({
         tipo: 'success',
-        texto: `Ahora es profesor. Nuevo correo de acceso: ${r.email} · No. de empleado: ${r.numeroEmpleado}. La carrera "${r.carreraLiberada}" quedó sin jefe.`,
+        texto: `Ahora es profesor. Conserva su correo ${r.email} · No. de empleado: ${r.numeroEmpleado}. La carrera "${r.carreraLiberada}" quedó sin jefe.`,
       });
       recargar();
     } catch (err) {
@@ -383,15 +381,12 @@ export default function Usuarios() {
               value={form.telefono} onChange={(v) => set('telefono')(soloDigitos(v))} error={errTel}
             />
             <Field
-              id="u-correo" label="Correo de acceso (automático)" readOnly value={correoPreview} onChange={() => {}}
-              hint="Se genera con el nombre. Si ya existe, se agrega un número (ej. juan2@…)."
+              id="u-correo" label="Correo (@gmail.com)" type="email" required maxLength={150}
+              placeholder="nombre@gmail.com" autoComplete="off"
+              value={form.email} onChange={(v) => set('email')(v.replace(/\s/g, ''))}
+              error={errEmail} hint="La contraseña temporal se envía a este correo."
             />
           </div>
-
-          <Field
-            id="u-pass" label="Contraseña inicial" type="password" required minLength={8} maxLength={128}
-            autoComplete="new-password" hint="Mínimo 8 caracteres" value={form.password} onChange={set('password')}
-          />
 
           {form.rol === 'ESTUDIANTE' && (
             <fieldset className="space-y-3 rounded-lg border border-brand-100 bg-brand-50/50 p-4">
@@ -474,11 +469,6 @@ export default function Usuarios() {
             value={ed.telefono} onChange={(v) => setEd((s) => ({ ...s, telefono: soloDigitos(v) }))}
             error={ed.telefono && ed.telefono.length !== 10 ? MSG_TELEFONO : undefined}
           />
-          <Field
-            id="e-pass" label="Nueva contraseña (opcional)" type="password" minLength={8} maxLength={128}
-            autoComplete="new-password" hint="Déjala vacía para no cambiarla. Si la cambias, se cierra su sesión."
-            value={ed.password} onChange={(v) => setEd((s) => ({ ...s, password: v }))}
-          />
         </form>
       </Modal>
 
@@ -501,7 +491,7 @@ export default function Usuarios() {
             <strong>{convertir?.carrera_jefe}</strong>; esa carrera quedará disponible para otro jefe.
           </p>
           <Alert variant="info">
-            Su correo cambiará al dominio de profesores y se cerrará su sesión. El nuevo correo se mostrará al terminar.
+            Conservará su correo actual y se cerrará su sesión para aplicar el cambio de rol.
           </Alert>
           <FormField label="Departamento" htmlFor="c-dep">
             <select id="c-dep" className="input" required value={conv.departamento} onChange={(e) => setConv((s) => ({ ...s, departamento: e.target.value }))}>

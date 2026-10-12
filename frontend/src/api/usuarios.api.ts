@@ -11,7 +11,7 @@ export interface ListarUsuariosParams {
 }
 
 export interface NuevoUsuario {
-  password: string;
+  email: string;
   nombre: string;
   apellidoPaterno: string;
   apellidoMaterno?: string;
@@ -36,7 +36,6 @@ export interface EditarUsuario {
   apellidoMaterno?: string;
   telefono?: string;
   activo?: boolean;
-  password?: string;
 }
 
 export const usuariosApi = {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, LogOut, Menu, Repeat } from 'lucide-react';
+import { ChevronDown, LogOut, Menu, Repeat, UserCircle } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/hooks/useAuth';
 import { ROLE_HOME, ROLE_LABEL } from '@/routes/roleRoutes';
@@ -95,14 +95,30 @@ export default function Navbar({ rolActual, onMenuClick }: Props) {
               </div>
             )}
 
-            <button
-              role="menuitem"
-              onClick={salir}
-              className="flex w-full items-center gap-2 px-4 py-2 text-sm text-red-600 hover:bg-red-50"
-            >
-              <LogOut className="h-4 w-4" />
-              Cerrar sesión
-            </button>
+            <div className="py-1">
+              <button
+                role="menuitem"
+                onClick={() => {
+                  setAbierto(false);
+                  navigate(`${ROLE_HOME[rolActual].split('/').slice(0, 2).join('/')}/perfil`);
+                }}
+                className="flex w-full items-center gap-2 px-4 py-2 text-sm text-slate-700 hover:bg-brand-50"
+              >
+                <UserCircle className="h-4 w-4 text-brand-600" />
+                Mi perfil
+              </button>
+            </div>
+
+            <div className="border-t border-slate-100 pt-1">
+              <button
+                role="menuitem"
+                onClick={salir}
+                className="flex w-full items-center gap-2 px-4 py-2 text-sm text-red-600 hover:bg-red-50"
+              >
+                <LogOut className="h-4 w-4" />
+                Cerrar sesión
+              </button>
+            </div>
           </div>
         )}
       </div>

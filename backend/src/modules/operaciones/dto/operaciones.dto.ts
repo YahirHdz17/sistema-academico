@@ -18,5 +18,4 @@ export class LimpiarCalificacionDto extends ConfirmacionDto {
 
 export class ReiniciarPasswordDto extends ConfirmacionDto {
   @IsUUID() usuarioId: string;
-  @IsString() @MinLength(8) @MaxLength(128) nuevaPassword: string;
 }

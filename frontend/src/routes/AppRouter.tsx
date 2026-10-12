@@ -33,6 +33,7 @@ import Usuarios from '@/pages/admin/Usuarios';
 import RolesPermisos from '@/pages/admin/RolesPermisos';
 import OperacionesCondicionadas from '@/pages/admin/OperacionesCondicionadas';
 import AuditLogs from '@/pages/admin/AuditLogs';
+import Perfil from '@/pages/Perfil';
 
 // Si ya hay sesión, las páginas públicas redirigen al inicio del rol.
 function PublicOnly({ children }: { children: ReactNode }) {
@@ -115,6 +116,7 @@ export default function AppRouter() {
           <Route path="kardex" element={<Kardex />} />
           <Route path="documentos" element={<MisDocumentos />} />
           <Route path="solicitudes" element={<MisSolicitudes />} />
+          <Route path="perfil" element={<Perfil />} />
         </Route>
       </Route>
 
@@ -138,6 +140,7 @@ export default function AppRouter() {
             path="grupos/:grupoId/alumnos"
             element={<ListaAlumnos />}
           />
+          <Route path="perfil" element={<Perfil />} />
         </Route>
       </Route>
 
@@ -155,6 +158,7 @@ export default function AppRouter() {
           <Route path="profesores" element={<GestionProfesores />} />
           <Route path="grupos" element={<GestionGrupos />} />
           <Route path="asignacion" element={<AsignacionAlumnos />} />
+          <Route path="perfil" element={<Perfil />} />
         </Route>
       </Route>
 
@@ -176,6 +180,7 @@ export default function AppRouter() {
             element={<OperacionesCondicionadas />}
           />
           <Route path="audit" element={<AuditLogs />} />
+          <Route path="perfil" element={<Perfil />} />
         </Route>
       </Route>
 

@@ -1,14 +1,17 @@
 import {
   BadRequestException, ConflictException, Injectable, NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import * as bcrypt from 'bcryptjs';
+import { randomBytes } from 'crypto';
 import { PoolClient } from 'pg';
 import { DatabaseService } from '../../database/database.service';
 import { AuthUser } from '../../common/interfaces/auth.interfaces';
 import { mapDbError } from '../../common/utils/db-errors';
-import { DOMINIO_CORREO, normalizarNombre } from '../../common/utils/correo';
 import { buildSet, Where } from '../../common/utils/sql';
 import { paginar } from '../../common/dto/pagination.dto';
+import { MailService } from '../auth/mail.service';
+import { AuditService, normalizarIp } from '../audit/audit.service';
 import {
   ConvertirProfesorDto, CreateUsuarioDto, ListUsuariosQuery, UpdateUsuarioDto,
 } from './dto/usuarios.dto';
@@ -23,7 +26,11 @@ const MAP_UPDATE = {
 
 @Injectable()
 export class UsuariosService {
-  constructor(private readonly db: DatabaseService) {}
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly mail: MailService,
+    private readonly audit: AuditService,
+  ) {}
 
   async listar(q: ListUsuariosQuery) {
     const w = new Where();
@@ -78,33 +85,6 @@ export class UsuariosService {
   }
 
   // ------------------------------------------------------------ helpers
-  /** nombre@dominio; si ya existe, nombre2@dominio, nombre3@dominio... */
-  private async generarCorreo(c: PoolClient, nombre: string, rol: string): Promise<string> {
-    const base = normalizarNombre(nombre);
-    if (!base) {
-      throw new BadRequestException('El nombre debe contener letras o números para generar el correo');
-    }
-    const dominio = DOMINIO_CORREO[rol];
-
-    // Evita que dos altas simultáneas generen el mismo correo
-    await c.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`correo:${base}@${dominio}`]);
-
-    const patron = `^${base}[0-9]*@${dominio.toLowerCase().replace(/\./g, '\\.')}$`;
-    const { rows } = await c.query<{ email: string }>(
-      `SELECT LOWER(email) AS email FROM usuarios WHERE LOWER(email) ~ $1`,
-      [patron],
-    );
-    const usados = new Set(rows.map((r) => r.email));
-
-    let candidato = `${base}@${dominio}`;
-    let n = 1;
-    while (usados.has(candidato.toLowerCase())) {
-      n += 1;
-      candidato = `${base}${n}@${dominio}`;
-    }
-    return candidato;
-  }
-
   private async validarCatalogo(c: PoolClient, tabla: 'carreras' | 'departamentos', valor: string) {
     const { rows } = await c.query(`SELECT 1 FROM ${tabla} WHERE nombre = $1`, [valor]);
     if (!rows.length) {
@@ -130,17 +110,18 @@ export class UsuariosService {
       }
     }
 
-    const hash = await bcrypt.hash(dto.password, 12);
+    // Contraseña temporal: solo existe en memoria y en el correo
+    const temporal = randomBytes(9).toString('base64url');
+    const hash = await bcrypt.hash(temporal, 12);
 
-    return this.db
+    const resultado = await this.db
       .transaction(
         async (c) => {
-          const email = await this.generarCorreo(c, dto.nombre, dto.rol);
-
           const { rows } = await c.query(
-            `INSERT INTO usuarios (email, password_hash, nombre, apellido_paterno, apellido_materno, telefono)
-             VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
-            [email, hash, dto.nombre.trim(), dto.apellidoPaterno.trim(),
+            `INSERT INTO usuarios
+               (email, password_hash, nombre, apellido_paterno, apellido_materno, telefono, debe_cambiar_password)
+             VALUES ($1,$2,$3,$4,$5,$6,TRUE) RETURNING id`,
+            [dto.email, hash, dto.nombre.trim(), dto.apellidoPaterno.trim(),
              dto.apellidoMaterno?.trim() || null, dto.telefono],
           );
           const id = rows[0].id as string;
@@ -151,7 +132,7 @@ export class UsuariosService {
             [id, dto.rol],
           );
 
-          const resultado: Record<string, unknown> = { id, email };
+          const res: Record<string, unknown> = { id, email: dto.email };
 
           if (dto.estudiante) {
             await this.validarCatalogo(c, 'carreras', dto.estudiante.carrera);
@@ -160,7 +141,7 @@ export class UsuariosService {
                VALUES ($1,$2,$3) RETURNING matricula`,
               [id, dto.estudiante.carrera, dto.estudiante.semestre ?? 1],
             );
-            resultado.matricula = r.rows[0].matricula;
+            res.matricula = r.rows[0].matricula;
           }
 
           if (dto.profesor) {
@@ -170,7 +151,7 @@ export class UsuariosService {
                VALUES ($1,$2,$3) RETURNING numero_empleado`,
               [id, dto.profesor.departamento, dto.profesor.especialidad?.trim() || null],
             );
-            resultado.numeroEmpleado = r.rows[0].numero_empleado;
+            res.numeroEmpleado = r.rows[0].numero_empleado;
           }
 
           if (dto.jefe) {
@@ -180,10 +161,18 @@ export class UsuariosService {
               throw new ConflictException('Esa carrera ya tiene un jefe de carrera asignado');
             }
             await c.query(`INSERT INTO jefes_carrera (usuario_id, carrera) VALUES ($1,$2)`, [id, dto.jefe.carrera]);
-            resultado.carrera = dto.jefe.carrera;
+            res.carrera = dto.jefe.carrera;
           }
 
-          return resultado;
+          // Si el correo no sale, se deshace todo: no quedan usuarios sin acceso
+          try {
+            await this.mail.enviarCredenciales(dto.email, dto.nombre.trim(), temporal, 'alta');
+          } catch {
+            throw new ServiceUnavailableException(
+              'No se pudo enviar el correo con la contraseña temporal. El usuario NO fue creado.',
+            );
+          }
+          return res;
         },
         { userId: user.userId, ip },
       )
@@ -191,8 +180,18 @@ export class UsuariosService {
         if (e?.code === '23505' && String(e.constraint ?? '').startsWith('jefes_carrera')) {
           throw new ConflictException('Esa carrera ya tiene un jefe de carrera asignado');
         }
+        if (e?.code === '23505' && String(e.constraint ?? '').includes('email')) {
+          throw new ConflictException('Ese correo ya está registrado');
+        }
         return mapDbError(e);
       });
+
+    await this.audit.registrar(
+      'USUARIO_CREADO',
+      { usuarioId: resultado.id, rol: dto.rol },
+      { usuarioId: user.userId, email: user.email, ip: normalizarIp(ip), modulo: 'usuarios' },
+    );
+    return resultado;
   }
 
   // --------------------------------------------------------- actualizar
@@ -202,31 +201,31 @@ export class UsuariosService {
     }
 
     const { sets, params } = buildSet(dto, MAP_UPDATE);
-    let revocarSesion = dto.activo === false;
-
-    if (dto.password) {
-      params.push(await bcrypt.hash(dto.password, 12));
-      sets.push(`password_hash = $${params.length}`);
-      revocarSesion = true;
-    }
-    if (revocarSesion) sets.push('refresh_token_hash = NULL');
+    if (dto.activo === false) sets.push('refresh_token_hash = NULL');
     if (!sets.length) throw new BadRequestException('No hay campos para actualizar');
 
     params.push(id);
-    return this.db
+    const res = await this.db
       .transaction(
         async (c) => {
-          const res = await c.query(
+          const r = await c.query(
             `UPDATE usuarios SET ${sets.join(', ')} WHERE id = $${params.length}
          RETURNING id, email, nombre, apellido_paterno, apellido_materno, telefono, activo`,
             params,
           );
-          if (!res.rows[0]) throw new NotFoundException('Usuario no encontrado');
-          return res.rows[0];
+          if (!r.rows[0]) throw new NotFoundException('Usuario no encontrado');
+          return r.rows[0];
         },
         { userId: user.userId, ip },
       )
       .catch(mapDbError);
+
+    await this.audit.registrar(
+      dto.activo === false ? 'USUARIO_DESACTIVADO' : 'USUARIO_ACTUALIZADO',
+      { usuarioId: id },
+      { usuarioId: user.userId, email: user.email, ip: normalizarIp(ip), modulo: 'usuarios' },
+    );
+    return res;
   }
 
   // ------------------------------------------- jefe de carrera -> profesor
@@ -235,7 +234,7 @@ export class UsuariosService {
       .transaction(
         async (c) => {
           const jefe = await c.query(
-            `SELECT j.carrera, u.nombre
+            `SELECT j.carrera, u.email
                FROM jefes_carrera j JOIN usuarios u ON u.id = j.usuario_id
               WHERE j.usuario_id = $1 FOR UPDATE OF j`,
             [id],
@@ -245,10 +244,7 @@ export class UsuariosService {
           }
           await this.validarCatalogo(c, 'departamentos', dto.departamento);
 
-          // 1) Libera la carrera
           await c.query(`DELETE FROM jefes_carrera WHERE usuario_id = $1`, [id]);
-
-          // 2) Cambia el rol (un solo rol por usuario)
           await c.query(`DELETE FROM roles_usuarios WHERE usuario_id = $1`, [id]);
           await c.query(
             `INSERT INTO roles_usuarios (usuario_id, rol_id)
@@ -256,23 +252,18 @@ export class UsuariosService {
             [id],
           );
 
-          // 3) Perfil de profesor (número de empleado automático)
           const p = await c.query(
             `INSERT INTO profesores (usuario_id, departamento, especialidad)
              VALUES ($1,$2,$3) RETURNING numero_empleado`,
             [id, dto.departamento, dto.especialidad.trim()],
           );
 
-          // 4) Correo con el dominio de profesor y sesión cerrada
-          const email = await this.generarCorreo(c, jefe.rows[0].nombre, 'PROFESOR');
-          await c.query(
-            `UPDATE usuarios SET email = $2, refresh_token_hash = NULL WHERE id = $1`,
-            [id, email],
-          );
+          // El correo se conserva; solo se cierra la sesión para renovar el rol
+          await c.query(`UPDATE usuarios SET refresh_token_hash = NULL WHERE id = $1`, [id]);
 
           return {
             message: 'El jefe de carrera ahora es profesor',
-            email,
+            email: jefe.rows[0].email as string,
             numeroEmpleado: p.rows[0].numero_empleado,
             carreraLiberada: jefe.rows[0].carrera,
           };

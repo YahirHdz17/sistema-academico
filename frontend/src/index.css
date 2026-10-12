@@ -8,6 +8,12 @@
   }
 }
 
+/* Un solo "ojito": ocultar el que agrega Edge/IE */
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear {
+  display: none;
+}
+
 /* Clases reutilizables (tema azul / blanco) */
 @layer components {
   .btn {
@@ -15,23 +21,29 @@
            transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500
            focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60;
   }
+
   .btn-primary {
     @apply btn bg-brand-700 text-white hover:bg-brand-800;
   }
+
   .btn-outline {
     @apply btn border border-brand-200 bg-white text-brand-700 hover:bg-brand-50;
   }
+
   .btn-danger {
     @apply btn bg-red-600 text-white hover:bg-red-700;
   }
+
   .input {
     @apply w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800
            placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2
            focus:ring-brand-200;
   }
+
   .label {
     @apply mb-1 block text-sm font-medium text-slate-700;
   }
+
   .card {
     @apply rounded-xl border border-slate-200 bg-white shadow-card;
   }

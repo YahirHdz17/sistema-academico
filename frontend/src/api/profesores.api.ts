@@ -2,7 +2,7 @@ import { api } from './client';
 import type { ProfesorItem } from '@/types/jefe';
 
 export interface NuevoProfesor {
-  password: string;
+  email: string;
   nombre: string;
   apellidoPaterno: string;
   apellidoMaterno?: string;

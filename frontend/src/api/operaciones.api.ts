@@ -16,8 +16,8 @@ export const operacionesApi = {
     return data;
   },
 
-  async reiniciarPassword(
-    dto: Confirmacion & { usuarioId: string; nuevaPassword: string },
+    async reiniciarPassword(
+    dto: Confirmacion & { usuarioId: string },
   ): Promise<{ message: string; email: string }> {
     const { data } = await api.post('/admin/operaciones/reiniciar-password', dto);
     return data;

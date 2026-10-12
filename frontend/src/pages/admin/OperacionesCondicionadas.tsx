@@ -134,29 +134,23 @@ function LimpiarCalificacion() {
 
 function ReiniciarPassword() {
   const [usuarioId, setUsuarioId] = useState('');
-  const [nueva, setNueva] = useState('');
   const [pickerKey, setPickerKey] = useState(0);
   return (
     <OperacionCard
-      titulo="Reiniciar contraseña"
-      descripcion="Asigna una contraseña nueva a un usuario y cierra todas sus sesiones. Compártela con él por un canal seguro."
-      confirmarTexto="Reiniciar contraseña"
+      titulo="Desbloquear cuenta y restablecer contraseña"
+      descripcion="Solo para cuentas bloqueadas por intentos fallidos. Se genera una contraseña temporal que llega por correo al usuario (tú no la ves), se cierra su sesión y se limpia el bloqueo."
+      confirmarTexto="Restablecer contraseña"
       ejecutar={async (c) => {
         if (!usuarioId) throw new Error('Selecciona un usuario');
-        const r = await operacionesApi.reiniciarPassword({ usuarioId, nuevaPassword: nueva, ...c });
+        const r = await operacionesApi.reiniciarPassword({ usuarioId, ...c });
         setUsuarioId('');
-        setNueva('');
         setPickerKey((k) => k + 1);
         return `${r.message}: ${r.email}`;
       }}
     >
-      <FormField label="Usuario" htmlFor="op-user">
+      <FormField label="Usuario bloqueado" htmlFor="op-user">
         <UserPicker key={pickerKey} id="op-user" onChange={(u) => setUsuarioId(u?.id ?? '')} />
       </FormField>
-      <Field
-        id="op-nueva" label="Nueva contraseña" type="password" required minLength={8} maxLength={128}
-        autoComplete="new-password" hint="Mínimo 8 caracteres" value={nueva} onChange={setNueva}
-      />
     </OperacionCard>
   );
 }

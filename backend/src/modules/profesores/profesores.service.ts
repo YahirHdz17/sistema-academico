@@ -27,10 +27,11 @@ export class ProfesoresService {
 
   /** Alta: crea usuario + rol PROFESOR + perfil en una sola transacción */
     /** Alta: correo y número de empleado se generan automáticamente */
+   /** Alta: correo Gmail propio; la contraseña temporal se envía por correo */
   alta(dto: CreateProfesorDto, user: AuthUser, ip?: string) {
     return this.usuarios.crear(
       {
-        password: dto.password,
+        email: dto.email,
         nombre: dto.nombre,
         apellidoPaterno: dto.apellidoPaterno,
         apellidoMaterno: dto.apellidoMaterno,

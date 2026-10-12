@@ -1,12 +1,8 @@
-
-import { Body, Controller, Get, HttpCode, Post } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, Ip, Patch, Post } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
 import {
-  LoginDto,
-  RefreshDto,
-  ForgotPasswordDto,
-  ResetPasswordDto,
+  CambiarPasswordDto, ForgotPasswordDto, LoginDto, RefreshDto, ResetPasswordDto, UpdatePerfilDto,
 } from './dto/auth.dto';
 import { CurrentUser, Public } from '../../common/decorators';
 import { AuthUser } from '../../common/interfaces/auth.interfaces';
@@ -15,16 +11,14 @@ import { AuthUser } from '../../common/interfaces/auth.interfaces';
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
 
-  // LOGIN
   @Public()
-  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @HttpCode(200)
   @Post('login')
-  login(@Body() dto: LoginDto) {
-    return this.auth.login(dto.email, dto.password);
+  login(@Body() dto: LoginDto, @Ip() ip: string, @Headers('user-agent') userAgent?: string) {
+    return this.auth.login(dto, ip, userAgent);
   }
 
-  // REFRESH
   @Public()
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @HttpCode(200)
@@ -33,21 +27,30 @@ export class AuthController {
     return this.auth.refresh(dto.refreshToken);
   }
 
-  // LOGOUT
   @HttpCode(200)
   @Post('logout')
   logout(@CurrentUser() user: AuthUser) {
     return this.auth.logout(user.userId);
   }
 
-  // PERFIL DEL USUARIO
   @Get('me')
   async me(@CurrentUser() user: AuthUser) {
     const perfil = await this.auth.me(user.userId);
     return { ...perfil, permisos: user.permisos };
   }
 
-  // SOLICITAR RECUPERACIÓN DE CONTRASEÑA
+  @Patch('me')
+  actualizarPerfil(@CurrentUser() user: AuthUser, @Body() dto: UpdatePerfilDto, @Ip() ip: string) {
+    return this.auth.actualizarPerfil(user.userId, dto, ip);
+  }
+
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @HttpCode(200)
+  @Post('cambiar-password')
+  cambiarPassword(@CurrentUser() user: AuthUser, @Body() dto: CambiarPasswordDto, @Ip() ip: string) {
+    return this.auth.cambiarPassword(user.userId, dto, ip);
+  }
+
   @Public()
   @Throttle({ default: { limit: 3, ttl: 60_000 } })
   @HttpCode(200)
@@ -56,15 +59,11 @@ export class AuthController {
     return this.auth.solicitarRecuperacion(dto.email);
   }
 
-  // RESTABLECER CONTRASEÑA
   @Public()
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @HttpCode(200)
   @Post('reset-password')
-  resetPassword(@Body() dto: ResetPasswordDto) {
-    return this.auth.restablecerPassword(
-      dto.token,
-      dto.nuevaPassword,
-    );
+  resetPassword(@Body() dto: ResetPasswordDto, @Ip() ip: string) {
+    return this.auth.restablecerPassword(dto.token, dto.nuevaPassword, ip);
   }
 }

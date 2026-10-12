@@ -1,16 +1,26 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException, ForbiddenException, Injectable, NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import * as bcrypt from 'bcryptjs';
+import { randomBytes } from 'crypto';
 import { PoolClient } from 'pg';
 import { DatabaseService } from '../../database/database.service';
 import { AuthUser } from '../../common/interfaces/auth.interfaces';
 import { mapDbError } from '../../common/utils/db-errors';
+import { MailService } from '../auth/mail.service';
+import { AuditService, normalizarIp } from '../audit/audit.service';
 import {
   CerrarPeriodoDto, LimpiarCalificacionDto, ReiniciarPasswordDto,
 } from './dto/operaciones.dto';
 
 @Injectable()
 export class OperacionesService {
-  constructor(private readonly db: DatabaseService) {}
+    constructor(
+    private readonly db: DatabaseService,
+    private readonly mail: MailService,
+    private readonly audit: AuditService,
+  ) {}
 
   private async confirmar(user: AuthUser, password: string) {
     const { rows } = await this.db.query(
@@ -74,24 +84,54 @@ export class OperacionesService {
       .catch(mapDbError);
   }
 
+   /** Solo cuentas bloqueadas: genera una temporal, la envía por correo y limpia el bloqueo */
   async reiniciarPassword(dto: ReiniciarPasswordDto, user: AuthUser, ip?: string) {
     await this.confirmar(user, dto.passwordConfirmacion);
-    const hash = await bcrypt.hash(dto.nuevaPassword, 12);
-    return this.db
+    const temporal = randomBytes(9).toString('base64url');
+    const hash = await bcrypt.hash(temporal, 12);
+
+    const res = await this.db
       .transaction(
         async (c) => {
-          const r = await c.query(
-            `UPDATE usuarios SET password_hash = $2, refresh_token_hash = NULL
-              WHERE id = $1 RETURNING id, email`,
+          const u = await c.query(
+            `SELECT id, email, nombre, (bloqueado_hasta IS NOT NULL AND bloqueado_hasta > NOW()) AS bloqueada
+               FROM usuarios WHERE id = $1 FOR UPDATE`,
+            [dto.usuarioId],
+          );
+          if (!u.rows[0]) throw new NotFoundException('Usuario no encontrado');
+          if (!u.rows[0].bloqueada) {
+            throw new BadRequestException('Solo se puede restablecer la contraseña de una cuenta bloqueada');
+          }
+
+          await c.query(
+            `UPDATE usuarios
+                SET password_hash = $2, refresh_token_hash = NULL, debe_cambiar_password = TRUE,
+                    intentos_fallidos = 0, bloqueado_hasta = NULL
+              WHERE id = $1`,
             [dto.usuarioId, hash],
           );
-          if (!r.rows[0]) throw new NotFoundException('Usuario no encontrado');
+
+          try {
+            await this.mail.enviarCredenciales(u.rows[0].email, u.rows[0].nombre, temporal, 'reinicio');
+          } catch {
+            throw new ServiceUnavailableException(
+              'No se pudo enviar el correo con la contraseña temporal. No se hizo ningún cambio.',
+            );
+          }
+
           await this.registrar(c, 'REINICIAR_PASSWORD',
             { usuarioId: dto.usuarioId, motivo: dto.motivo }, user, ip);
-          return { message: 'Contraseña reiniciada y sesiones revocadas', email: r.rows[0].email };
+          return { message: 'Cuenta desbloqueada. La contraseña temporal se envió por correo', email: u.rows[0].email };
         },
         { userId: user.userId, ip },
       )
       .catch(mapDbError);
+
+    await this.audit.registrar(
+      'CUENTA_DESBLOQUEADA',
+      { usuarioId: dto.usuarioId, motivo: dto.motivo },
+      { usuarioId: user.userId, email: user.email, ip: normalizarIp(ip), modulo: 'operaciones' },
+    );
+    return res;
   }
 }
