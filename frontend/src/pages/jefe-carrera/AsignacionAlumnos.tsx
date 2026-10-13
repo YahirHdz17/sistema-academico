@@ -50,14 +50,14 @@ function PanelGrupo({ grupo, onChanged }: { grupo: GrupoProfesor; onChanged: () 
     setBuscando(true);
     setErrBusqueda('');
     estudiantesApi
-      .listar({ search: q || undefined, page, limit: 10 })
+      .listar({ search: q || undefined, grupoId: grupo.id, page, limit: 10 })
       .then((r) => vigente && setResultado(r))
       .catch((e) => vigente && setErrBusqueda(getErrorMessage(e)))
       .finally(() => vigente && setBuscando(false));
     return () => {
       vigente = false;
     };
-  }, [q, page]);
+  }, [q, page, grupo.id, inscritos.data]);
 
   const lista = inscritos.data ?? [];
   const idsInscritos = new Set(lista.map((a) => a.estudiante_id));
@@ -138,15 +138,20 @@ function PanelGrupo({ grupo, onChanged }: { grupo: GrupoProfesor; onChanged: () 
       className: 'text-right',
       render: (e) => {
         if (idsInscritos.has(e.id)) return <Badge tone="blue">Inscrito</Badge>;
+        const sinPermiso = e.puede_inscribirse === false;
         return (
-          <Button
-            size="sm" variant="outline"
-            disabled={bloqueado || e.estatus !== 'ACTIVO' || (enProceso !== null && enProceso !== e.id)}
-            loading={enProceso === e.id}
-            onClick={() => inscribir(e)}
-          >
-            <UserPlus className="h-4 w-4" /> Inscribir
-          </Button>
+          <div className="flex flex-col items-end gap-1">
+            <Button
+              size="sm" variant="outline"
+              title={sinPermiso ? (e.motivo ?? undefined) : undefined}
+              disabled={bloqueado || sinPermiso || e.estatus !== 'ACTIVO' || (enProceso !== null && enProceso !== e.id)}
+              loading={enProceso === e.id}
+              onClick={() => inscribir(e)}
+            >
+              <UserPlus className="h-4 w-4" /> Inscribir
+            </Button>
+            {sinPermiso && e.motivo && <span className="max-w-[16rem] text-right text-xs text-amber-700">{e.motivo}</span>}
+          </div>
         );
       },
     },
