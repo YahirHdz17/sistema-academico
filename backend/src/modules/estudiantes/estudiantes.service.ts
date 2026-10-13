@@ -7,6 +7,8 @@ import { mapDbError } from '../../common/utils/db-errors';
 import { buildSet, Where } from '../../common/utils/sql';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Type } from 'class-transformer';
+import { exigirConfirmacion } from '../../common/utils/confirmacion';
+import { AuditService, normalizarIp } from '../audit/audit.service';
 
 export class ListEstudiantesQuery extends PaginationDto {
   @IsOptional() @IsString() @MaxLength(100) search?: string;
@@ -19,6 +21,10 @@ export class UpdateEstudianteDto {
   @IsOptional() @IsString() @MaxLength(120) carrera?: string;
   @IsOptional() @IsInt() @Min(1) @Max(14) semestre?: number;
   @IsOptional() @IsIn(['ACTIVO', 'INACTIVO', 'EGRESADO', 'BAJA']) estatus?: string;
+
+  /** Obligatorios al cambiar el estatus */
+  @IsOptional() @IsString() @MaxLength(500) motivo?: string;
+  @IsOptional() @IsString() @MaxLength(128) passwordConfirmacion?: string;
 }
 
 @Injectable()
@@ -26,6 +32,7 @@ export class EstudiantesService {
   constructor(
     private readonly db: DatabaseService,
     private readonly perfiles: PerfilesService,
+    private readonly audit: AuditService,
   ) {}
 
   async listar(q: ListEstudiantesQuery, user: AuthUser) {
@@ -122,18 +129,33 @@ export class EstudiantesService {
     if (!sets.length) throw new BadRequestException('No hay campos para actualizar');
     params.push(id);
 
-    return this.db
+    // Cambiar el estatus (baja, egreso, reactivación) es una acción condicionada
+    const motivo =
+      dto.estatus !== undefined
+        ? await exigirConfirmacion(this.db, user, dto.motivo, dto.passwordConfirmacion)
+        : undefined;
+
+    const res = await this.db
       .transaction(
         async (c) => {
-          const res = await c.query(
+          const r = await c.query(
             `UPDATE estudiantes SET ${sets.join(', ')} WHERE id = $${params.length} RETURNING *`,
             params,
           );
-          if (!res.rows[0]) throw new NotFoundException('Estudiante no encontrado');
-          return res.rows[0];
+          if (!r.rows[0]) throw new NotFoundException('Estudiante no encontrado');
+          return r.rows[0];
         },
         { userId: user.userId, ip },
       )
       .catch(mapDbError);
+
+    if (motivo) {
+      await this.audit.registrar(
+        'ESTUDIANTE_ESTATUS_CAMBIADO',
+        { estudianteId: id, estatus: dto.estatus, motivo },
+        { usuarioId: user.userId, email: user.email, ip: normalizarIp(ip), modulo: 'perfiles' },
+      );
+    }
+    return res;
   }
 }

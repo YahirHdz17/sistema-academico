@@ -1,4 +1,3 @@
-import { Body, Controller, HttpCode, Ip, Post } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { OperacionesService } from './operaciones.service';
 import {
@@ -6,6 +5,7 @@ import {
 } from './dto/operaciones.dto';
 import { CurrentUser, Permisos } from '../../common/decorators';
 import { AuthUser } from '../../common/interfaces/auth.interfaces';
+import { Body, Controller, Get, HttpCode, Ip, Post } from '@nestjs/common';
 
 @Controller('admin/operaciones')
 @Permisos('operaciones:condicionadas')
@@ -23,6 +23,16 @@ export class OperacionesController {
     return this.service.limpiarCalificacion(dto, user, ip);
   }
 
+  @Get('cuentas-bloqueadas')
+  cuentasBloqueadas() {
+    return this.service.cuentasBloqueadas();
+  }
+
+  @Post('desbloquear') @HttpCode(200)
+  desbloquear(@Body() dto: ReiniciarPasswordDto, @CurrentUser() user: AuthUser, @Ip() ip: string) {
+    return this.service.desbloquear(dto, user, ip);
+  }
+  
   @Post('reiniciar-password') @HttpCode(200)
   reiniciarPassword(@Body() dto: ReiniciarPasswordDto, @CurrentUser() user: AuthUser, @Ip() ip: string) {
     return this.service.reiniciarPassword(dto, user, ip);

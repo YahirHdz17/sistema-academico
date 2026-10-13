@@ -4,6 +4,7 @@ import {
 } from './estudiantes.service';
 import { CurrentUser, Permisos } from '../../common/decorators';
 import { AuthUser } from '../../common/interfaces/auth.interfaces';
+import { Throttle } from '@nestjs/throttler';
 
 @Controller('estudiantes')
 export class EstudiantesController {
@@ -21,6 +22,7 @@ export class EstudiantesController {
   }
 
   @Patch(':id') @Permisos('usuarios:gestionar')
+    @Throttle({ default: { limit: 10, ttl: 60_000 } })
   actualizar(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateEstudianteDto,

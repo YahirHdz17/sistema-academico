@@ -134,4 +134,44 @@ export class OperacionesService {
     );
     return res;
   }
+    /** Cuentas con bloqueo vigente por intentos fallidos */
+  async cuentasBloqueadas() {
+    const { rows } = await this.db.query(
+      `SELECT u.id, u.email, u.nombre, u.apellido_paterno, u.apellido_materno, u.bloqueado_hasta,
+              (SELECT string_agg(r.codigo, ', ') FROM roles_usuarios ru JOIN roles r ON r.id = ru.rol_id
+                WHERE ru.usuario_id = u.id) AS roles
+         FROM usuarios u
+        WHERE u.bloqueado_hasta IS NOT NULL AND u.bloqueado_hasta > NOW()
+     ORDER BY u.bloqueado_hasta DESC`,
+    );
+    return rows;
+  }
+
+  /** Quita el bloqueo sin cambiar la contraseña (el usuario ya la conoce) */
+  async desbloquear(dto: ReiniciarPasswordDto, user: AuthUser, ip?: string) {
+    await this.confirmar(user, dto.passwordConfirmacion);
+    const res = await this.db
+      .transaction(
+        async (c) => {
+          const r = await c.query(
+            `UPDATE usuarios SET intentos_fallidos = 0, bloqueado_hasta = NULL
+              WHERE id = $1 AND bloqueado_hasta IS NOT NULL AND bloqueado_hasta > NOW()
+          RETURNING id, email`,
+            [dto.usuarioId],
+          );
+          if (!r.rows[0]) throw new BadRequestException('La cuenta no está bloqueada');
+          await this.registrar(c, 'DESBLOQUEAR_CUENTA', { usuarioId: dto.usuarioId, motivo: dto.motivo }, user, ip);
+          return { message: 'Cuenta desbloqueada', email: r.rows[0].email as string };
+        },
+        { userId: user.userId, ip },
+      )
+      .catch(mapDbError);
+
+    await this.audit.registrar(
+      'CUENTA_DESBLOQUEADA',
+      { usuarioId: dto.usuarioId, motivo: dto.motivo, restablecioPassword: false },
+      { usuarioId: user.userId, email: user.email, ip: normalizarIp(ip), modulo: 'operaciones' },
+    );
+    return res;
+  }
 }
