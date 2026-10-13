@@ -19,6 +19,7 @@ import { HealthModule } from './modules/health/health.module';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RbacGuard } from './common/guards/rbac.guard';
 import { CatalogosModule } from './modules/catalogos/catalogos.module';
+import { ReticulaModule } from './modules/reticula/reticula.module';
 
 @Module({
   imports: [
@@ -39,6 +40,7 @@ import { CatalogosModule } from './modules/catalogos/catalogos.module';
     SolicitudesModule,
     AuditModule,
     HealthModule,
+    ReticulaModule,
   ],
   providers: [
     // Orden: 1) rate limit, 2) autenticación JWT, 3) autorización RBAC
