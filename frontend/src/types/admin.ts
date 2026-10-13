@@ -11,7 +11,14 @@ export interface UsuarioItem {
   ultimo_login: string | null;
   created_at: string;
   roles: Rol[];
-  carrera_jefe: string | null
+  carrera_jefe: string | null;
+  bloqueado: boolean;
+  carrera: string | null;
+  departamento: string | null;
+  semestre: number | null;
+  estudiante_id: number | null;
+  estudiante_estatus: string | null;
+  numero: string | null; // no. de control (estudiante) o no. de empleado (profesor)
 }
 
 export interface RolItem {
