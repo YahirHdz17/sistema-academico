@@ -1,6 +1,6 @@
 import {
-  BookOpen, ClipboardList, FileText, GraduationCap, Inbox, KeyRound, Layers,
-  LayoutDashboard, LucideIcon, ScrollText, ShieldAlert, UserCog, UserPlus, Users,
+  BookOpen, CalendarCheck, ClipboardList, FileText, FileUp, GraduationCap, Inbox, KeyRound, Layers,
+  LayoutDashboard, Library, LockKeyhole, LucideIcon, PenLine, ScrollText, UserCog, UserPlus, Users,
 } from 'lucide-react';
 import type { Rol } from '@/types';
 
@@ -8,6 +8,8 @@ export interface NavItem {
   to: string;
   label: string;
   icon: LucideIcon;
+  /** Encabezado de sección en el menú (se muestra cuando cambia) */
+  grupo?: string;
 }
 
 export const NAV_BY_ROLE: Record<Rol, NavItem[]> = {
@@ -22,14 +24,18 @@ export const NAV_BY_ROLE: Record<Rol, NavItem[]> = {
   ],
   JEFE_CARRERA: [
     { to: '/jefe-carrera/profesores', label: 'Profesores', icon: UserCog },
+    { to: '/jefe-carrera/reticula', label: 'Retícula', icon: Library },
     { to: '/jefe-carrera/grupos', label: 'Grupos', icon: Layers },
     { to: '/jefe-carrera/asignacion', label: 'Asignación de alumnos', icon: UserPlus },
+    { to: '/jefe-carrera/importar-alumnos', label: 'Importar alumnos', icon: FileUp },
   ],
   ADMIN: [
-    { to: '/admin/usuarios', label: 'Usuarios', icon: Users },
-    { to: '/admin/roles', label: 'Roles y permisos', icon: KeyRound },
-    { to: '/admin/operaciones', label: 'Operaciones condicionadas', icon: ShieldAlert },
-    { to: '/admin/audit', label: 'Audit logs', icon: ScrollText },
+    { to: '/admin/usuarios', label: 'Usuarios', icon: Users, grupo: 'Cuentas' },
+    { to: '/admin/bloqueadas', label: 'Cuentas bloqueadas', icon: LockKeyhole, grupo: 'Cuentas' },
+    { to: '/admin/periodos', label: 'Cierre de periodo', icon: CalendarCheck, grupo: 'Académico' },
+    { to: '/admin/calificaciones', label: 'Corrección de calificaciones', icon: PenLine, grupo: 'Académico' },
+    { to: '/admin/roles', label: 'Roles y permisos', icon: KeyRound, grupo: 'Seguridad' },
+    { to: '/admin/audit', label: 'Auditoría', icon: ScrollText, grupo: 'Seguridad' },
   ],
 };
 

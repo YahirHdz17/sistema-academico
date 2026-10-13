@@ -39,20 +39,24 @@ export default function Sidebar({ items, subtitulo, open, onClose }: Props) {
         </div>
 
         <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-2">
-          {items.map(({ to, label, icon: Icon }) => (
-            <NavLink
-              key={to}
-              to={to}
-              className={({ isActive }) =>
-                cn(
-                  'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
-                  isActive ? 'bg-white text-brand-800' : 'text-brand-100 hover:bg-brand-800 hover:text-white',
-                )
-              }
-            >
-              <Icon className="h-5 w-5 shrink-0" />
-              {label}
-            </NavLink>
+          {items.map(({ to, label, icon: Icon, grupo }, i) => (
+            <div key={to}>
+              {grupo && grupo !== items[i - 1]?.grupo && (
+                <p className="px-3 pb-1 pt-4 text-xs font-semibold uppercase tracking-wide text-brand-300">{grupo}</p>
+              )}
+              <NavLink
+                to={to}
+                className={({ isActive }) =>
+                  cn(
+                    'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
+                    isActive ? 'bg-white text-brand-800' : 'text-brand-100 hover:bg-brand-800 hover:text-white',
+                  )
+                }
+              >
+                <Icon className="h-5 w-5 shrink-0" />
+                {label}
+              </NavLink>
+            </div>
           ))}
         </nav>
 

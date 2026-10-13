@@ -31,9 +31,13 @@ import AsignacionAlumnos from '@/pages/jefe-carrera/AsignacionAlumnos';
 
 import Usuarios from '@/pages/admin/Usuarios';
 import RolesPermisos from '@/pages/admin/RolesPermisos';
-import OperacionesCondicionadas from '@/pages/admin/OperacionesCondicionadas';
 import AuditLogs from '@/pages/admin/AuditLogs';
 import Perfil from '@/pages/Perfil';
+
+import { CierrePeriodo, CorreccionCalificaciones } from '@/pages/admin/OperacionesCondicionadas';
+import CuentasBloqueadas from '@/pages/admin/CuentasBloqueadas';
+import Reticula from '@/pages/jefe-carrera/Reticula';
+import ImportarAlumnos from '@/pages/jefe-carrera/ImportarAlumnos';
 
 // Si ya hay sesión, las páginas públicas redirigen al inicio del rol.
 function PublicOnly({ children }: { children: ReactNode }) {
@@ -158,6 +162,8 @@ export default function AppRouter() {
           <Route path="profesores" element={<GestionProfesores />} />
           <Route path="grupos" element={<GestionGrupos />} />
           <Route path="asignacion" element={<AsignacionAlumnos />} />
+          <Route path="reticula" element={<Reticula />} />
+          <Route path="importar-alumnos" element={<ImportarAlumnos />} />
           <Route path="perfil" element={<Perfil />} />
         </Route>
       </Route>
@@ -175,10 +181,10 @@ export default function AppRouter() {
           />
           <Route path="usuarios" element={<Usuarios />} />
           <Route path="roles" element={<RolesPermisos />} />
-          <Route
-            path="operaciones"
-            element={<OperacionesCondicionadas />}
-          />
+          <Route path="bloqueadas" element={<CuentasBloqueadas />} />
+          <Route path="periodos" element={<CierrePeriodo />} />
+          <Route path="calificaciones" element={<CorreccionCalificaciones />} />
+          <Route path="operaciones" element={<Navigate to="/admin/periodos" replace />} />
           <Route path="audit" element={<AuditLogs />} />
           <Route path="perfil" element={<Perfil />} />
         </Route>
