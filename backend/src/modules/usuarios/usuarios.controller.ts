@@ -1,9 +1,10 @@
 import {
-  Body, Controller, Delete, Get, HttpCode, Ip, Param, ParseUUIDPipe, Patch, Post, Query,
+  Body, Controller, Get, HttpCode, Ip, Param, ParseUUIDPipe, Patch, Post, Query,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { UsuariosService } from './usuarios.service';
 import {
-  ConvertirProfesorDto, CreateUsuarioDto, ListUsuariosQuery, UpdateUsuarioDto,
+  ConvertirProfesorDto, CreateUsuarioDto, ImportarUsuariosDto, ListUsuariosQuery, UpdateUsuarioDto,
 } from './dto/usuarios.dto';
 import { CurrentUser, Permisos } from '../../common/decorators';
 import { AuthUser } from '../../common/interfaces/auth.interfaces';
@@ -17,6 +18,13 @@ export class UsuariosController {
     return this.service.listar(q);
   }
 
+  /** Alta masiva (CSV). Admin: cualquier rol. Jefe de carrera: solo estudiantes de su carrera. */
+  @Post('importar') @HttpCode(200) @Permisos('usuarios:importar')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  importar(@Body() dto: ImportarUsuariosDto, @CurrentUser() user: AuthUser, @Ip() ip: string) {
+    return this.service.importar(dto, user, ip);
+  }
+
   @Get(':id') @Permisos('usuarios:gestionar')
   obtener(@Param('id', ParseUUIDPipe) id: string) {
     return this.service.obtener(id);
@@ -28,6 +36,7 @@ export class UsuariosController {
   }
 
   @Patch(':id') @Permisos('usuarios:gestionar')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
   actualizar(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateUsuarioDto,
@@ -37,14 +46,9 @@ export class UsuariosController {
     return this.service.actualizar(id, dto, user, ip);
   }
 
-  /** Baja lógica: desactiva al usuario y revoca su sesión */
-  @Delete(':id') @HttpCode(200) @Permisos('usuarios:gestionar')
-  desactivar(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: AuthUser, @Ip() ip: string) {
-    return this.service.actualizar(id, { activo: false }, user, ip);
-  }
-
   /** Único cambio de rol permitido: Jefe de Carrera -> Profesor */
   @Post(':id/convertir-profesor') @HttpCode(200) @Permisos('usuarios:gestionar')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   convertir(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ConvertirProfesorDto,

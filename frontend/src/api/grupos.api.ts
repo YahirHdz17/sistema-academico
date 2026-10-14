@@ -2,9 +2,8 @@ import { api } from './client';
 import type { AlumnoGrupo, GrupoProfesor } from '@/types/profesor';
 
 export interface NuevoGrupo {
-  clave: string;
-  materia: string;
-  carrera: string;
+  materiaId: number;
+  carrera?: string;
   periodo: string;
   profesorId?: number;
   cupoMaximo?: number;
@@ -12,8 +11,7 @@ export interface NuevoGrupo {
 
 /** profesorId: null = quitar profesor; undefined = no tocarlo */
 export interface EditarGrupo {
-  clave?: string;
-  materia?: string;
+  materiaId?: number;
   carrera?: string;
   periodo?: string;
   profesorId?: number | null;

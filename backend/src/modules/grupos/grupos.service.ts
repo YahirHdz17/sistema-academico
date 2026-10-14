@@ -9,16 +9,20 @@ import { buildSet, Where } from '../../common/utils/sql';
 import { CreateGrupoDto, ListGruposQuery, UpdateGrupoDto } from './dto/grupos.dto';
 
 const BASE = `
-  SELECT g.id, g.clave, g.materia, g.carrera, g.periodo, g.cupo_maximo, g.activo, g.profesor_id,
+  SELECT g.id, g.clave, g.materia, g.materia_id, m.semestre AS materia_semestre,
+         g.carrera, g.periodo, g.cupo_maximo, g.activo, g.profesor_id,
          (u.nombre || ' ' || u.apellido_paterno) AS profesor_nombre,
          (SELECT COUNT(*)::int FROM inscripciones_grupos i WHERE i.grupo_id = g.id) AS inscritos
     FROM grupos g
 LEFT JOIN profesores p ON p.id = g.profesor_id
-LEFT JOIN usuarios u   ON u.id = p.usuario_id`;
+LEFT JOIN usuarios u   ON u.id = p.usuario_id
+LEFT JOIN materias m   ON m.id = g.materia_id`;
+
+/** Año descendente y, dentro del año, AGO-DIC antes que ENE-JUN (los periodos viejos van al final) */
+const ORDEN_PERIODO = `substring(g.periodo from '\\d{4}$')::int DESC NULLS LAST, (g.periodo LIKE 'AGO-DIC%') DESC`;
 
 const MAP_UPDATE = {
-  clave: 'clave',
-  materia: 'materia',
+  materiaId: 'materia_id',
   carrera: 'carrera',
   periodo: 'periodo',
   profesorId: 'profesor_id',
@@ -42,7 +46,7 @@ export class GruposService {
     if (q.profesorId) w.add('g.profesor_id = ?', q.profesorId);
     if (q.activo) w.add('g.activo = ?', q.activo === 'true');
     const { rows } = await this.db.query(
-      `${BASE} ${w.sql} ORDER BY g.periodo DESC, g.materia, g.clave`,
+      `${BASE} ${w.sql} ORDER BY ${ORDEN_PERIODO}, g.materia, g.clave`,
       w.params,
     );
     return rows;
@@ -51,7 +55,7 @@ export class GruposService {
   async misGrupos(user: AuthUser) {
     const profesorId = await this.perfiles.profesorId(user.userId);
     const { rows } = await this.db.query(
-      `${BASE} WHERE g.profesor_id = $1 ORDER BY g.activo DESC, g.periodo DESC, g.materia`,
+      `${BASE} WHERE g.profesor_id = $1 ORDER BY g.activo DESC, ${ORDEN_PERIODO}, g.materia`,
       [profesorId],
     );
     return rows;
@@ -67,19 +71,49 @@ export class GruposService {
     if (!rows.length) throw new BadRequestException('La carrera no existe en el catálogo');
   }
 
+  /** La materia debe existir y ser de la carrera del grupo */
+  private async materiaDeCarrera(materiaId: number, carrera: string) {
+    const { rows } = await this.db.query<{ id: number; nombre: string; carrera: string }>(
+      `SELECT id, nombre, carrera FROM materias WHERE id = $1`,
+      [materiaId],
+    );
+    if (!rows[0]) throw new BadRequestException('La materia no existe en la retícula');
+    if (rows[0].carrera !== carrera) {
+      throw new BadRequestException('La materia no pertenece a la retícula de esta carrera');
+    }
+    return rows[0];
+  }
+
   async crear(dto: CreateGrupoDto, user: AuthUser, ip?: string) {
     const alcance = await this.perfiles.carreraAlcance(user);
-    if (alcance) dto = { ...dto, carrera: alcance }; // el jefe solo crea grupos de su carrera
-    else await this.validarCarrera(dto.carrera);
+    let carrera: string;
+    if (alcance) {
+      carrera = alcance; // el jefe solo crea grupos de su carrera
+    } else {
+      if (!dto.carrera) throw new BadRequestException('Indica la carrera');
+      await this.validarCarrera(dto.carrera);
+      carrera = dto.carrera;
+    }
+    const materia = await this.materiaDeCarrera(dto.materiaId, carrera);
     if (dto.profesorId) await this.validarProfesor(dto.profesorId);
 
     return this.db
       .transaction(
         async (c) => {
+          // La clave (5 dígitos) se asigna sola: un candado por periodo evita claves repetidas
+          await c.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`clave:${dto.periodo}`]);
+          const sig = await c.query(
+            `SELECT COALESCE(MAX(CASE WHEN clave ~ '^[0-9]{5}$' THEN clave::int END), 0) + 1 AS n
+               FROM grupos WHERE periodo = $1`,
+            [dto.periodo],
+          );
+          if (sig.rows[0].n > 99999) throw new ConflictException('Ya no hay claves disponibles en este periodo');
+          const clave = String(sig.rows[0].n).padStart(5, '0');
+
           const { rows } = await c.query(
-            `INSERT INTO grupos (clave, materia, carrera, periodo, profesor_id, cupo_maximo, creado_por)
-             VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
-            [dto.clave, dto.materia, dto.carrera, dto.periodo,
+            `INSERT INTO grupos (clave, materia, materia_id, carrera, periodo, profesor_id, cupo_maximo, creado_por)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+            [clave, materia.nombre, materia.id, carrera, dto.periodo,
              dto.profesorId ?? null, dto.cupoMaximo ?? 40, user.userId],
           );
           return rows[0];
@@ -88,7 +122,7 @@ export class GruposService {
       )
       .catch((e) => {
         if (e?.code === '23505') {
-          throw new ConflictException('Ya existe un grupo con esa clave en ese periodo');
+          throw new ConflictException('Se generó una clave repetida. Intenta de nuevo.');
         }
         return mapDbError(e);
       });
@@ -120,6 +154,22 @@ export class GruposService {
     }
 
     const { sets, params } = buildSet(dto, MAP_UPDATE);
+
+    // Cambiar de materia: debe ser de la carrera del grupo y el grupo no debe tener alumnos
+    if (dto.materiaId !== undefined) {
+      const carreraFinal = dto.carrera ?? actual.rows[0].carrera;
+      const materia = await this.materiaDeCarrera(dto.materiaId, carreraFinal);
+      const insc = await this.db.query(
+        `SELECT COUNT(*)::int AS n FROM inscripciones_grupos WHERE grupo_id = $1`,
+        [id],
+      );
+      if (insc.rows[0].n > 0) {
+        throw new ConflictException('No puedes cambiar la materia de un grupo que ya tiene alumnos inscritos');
+      }
+      params.push(materia.nombre);
+      sets.push(`materia = $${params.length}`);
+    }
+
     if (!sets.length) throw new BadRequestException('No hay campos para actualizar');
     params.push(id);
 
@@ -144,7 +194,7 @@ export class GruposService {
     const { rows } = await this.db.query(
       `SELECT e.id AS estudiante_id, e.matricula, u.nombre, u.apellido_paterno, u.apellido_materno,
               u.email, i.id AS inscripcion_id, c.id AS calificacion_id,
-                            c.parcial_1, c.parcial_2, c.parcial_3, c.parcial_4, c.parcial_5,
+              c.parcial_1, c.parcial_2, c.parcial_3, c.parcial_4, c.parcial_5,
               c.final, c.observaciones
          FROM inscripciones_grupos i
          JOIN estudiantes e ON e.id = i.estudiante_id
@@ -165,15 +215,28 @@ export class GruposService {
       .transaction(
         async (c) => {
           const g = await c.query(
-            `SELECT cupo_maximo, activo, carrera FROM grupos WHERE id = $1 FOR UPDATE`,
+            `SELECT g.cupo_maximo, g.activo, g.carrera, m.semestre AS semestre_materia
+               FROM grupos g LEFT JOIN materias m ON m.id = g.materia_id
+              WHERE g.id = $1 FOR UPDATE OF g`,
             [grupoId],
           );
           if (!g.rows[0]) throw new NotFoundException('Grupo no encontrado');
           if (!g.rows[0].activo) throw new BadRequestException('El grupo está cerrado');
 
-          const e = await c.query(`SELECT estatus, carrera FROM estudiantes WHERE id = $1`, [estudianteId]);
+          const e = await c.query(
+            `SELECT estatus, carrera, semestre FROM estudiantes WHERE id = $1`,
+            [estudianteId],
+          );
           if (!e.rows[0]) throw new NotFoundException('Estudiante no encontrado');
           if (e.rows[0].estatus !== 'ACTIVO') throw new BadRequestException('El estudiante no está activo');
+
+          // Regla de semestre: solo materias de su semestre o de uno anterior
+          const semMateria = g.rows[0].semestre_materia as number | null;
+          if (semMateria !== null && e.rows[0].semestre < semMateria) {
+            throw new BadRequestException(
+              `El alumno cursa ${e.rows[0].semestre}° semestre y esta materia es de ${semMateria}° semestre`,
+            );
+          }
 
           if (alcance) {
             if (g.rows[0].carrera !== alcance) {
@@ -216,9 +279,10 @@ export class GruposService {
         async (c) => {
           const r = await c.query(
             `SELECT i.id, g.carrera,
-                                        COALESCE(c.parcial_1 IS NOT NULL OR c.parcial_2 IS NOT NULL
+                    COALESCE(c.parcial_1 IS NOT NULL OR c.parcial_2 IS NOT NULL
                           OR c.parcial_3 IS NOT NULL OR c.parcial_4 IS NOT NULL
-                          OR c.parcial_5 IS NOT NULL OR c.final IS NOT NULL, FALSE) AS con_notas               FROM inscripciones_grupos i
+                          OR c.parcial_5 IS NOT NULL OR c.final IS NOT NULL, FALSE) AS con_notas
+               FROM inscripciones_grupos i
                JOIN grupos g ON g.id = i.grupo_id
           LEFT JOIN calificaciones c ON c.inscripcion_id = i.id
               WHERE i.grupo_id = $1 AND i.estudiante_id = $2`,

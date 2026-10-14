@@ -2,6 +2,8 @@ export interface GrupoProfesor {
   id: number;
   clave: string;
   materia: string;
+  materia_id: number | null;
+  materia_semestre: number | null;
   carrera: string;
   periodo: string;
   cupo_maximo: number;
