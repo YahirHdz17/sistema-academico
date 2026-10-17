@@ -8,3 +8,5 @@ backend/uploads/*
 .vscode/
 .idea/
 coverage/
+# Configuracion local del laboratorio de seguridad
+/docker-compose.lab.yml
