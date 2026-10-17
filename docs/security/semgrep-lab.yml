@@ -1,0 +1,12 @@
+﻿rules:
+  - id: lab-sql-concatenado
+    languages: [typescript]
+    severity: ERROR
+    message: "Consulta SQL construida por concatenacion; revisar posible SQL Injection."
+    pattern: $DB.query($A + $B, ...)
+
+  - id: lab-sql-template-interpolado
+    languages: [typescript]
+    severity: WARNING
+    message: "Consulta SQL con interpolacion; verificar origen y parametrizacion."
+    pattern: $DB.query(`...${$X}...`, ...)
