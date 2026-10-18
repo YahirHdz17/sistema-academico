@@ -1,5 +1,5 @@
 import {
-  BadRequestException, ConflictException, Injectable, NotFoundException,
+  BadRequestException, ConflictException, Injectable,Logger, NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import * as bcrypt from 'bcryptjs';
@@ -21,6 +21,7 @@ import {
   ConvertirProfesorDto, CreateUsuarioDto, ImportarUsuariosDto, ListUsuariosQuery, UpdateUsuarioDto,
 } from './dto/usuarios.dto';
 
+
 /** Cada alta hace bcrypt + envío de correo; con más filas la petición tardaría demasiado */
 const MAX_FILAS_USUARIOS = 100;
 
@@ -34,6 +35,7 @@ const MAP_UPDATE = {
 
 @Injectable()
 export class UsuariosService {
+  private readonly logger = new Logger(UsuariosService.name)
   constructor(
     private readonly db: DatabaseService,
     private readonly mail: MailService,
@@ -201,7 +203,8 @@ export class UsuariosService {
           try {
             await this.mail.enviarCredenciales(dto.email, dto.nombre.trim(), temporal, 'alta');
             res.correoEnviado = true;
-          } catch {
+          } catch(err: any) {
+            this.logger.error(`Fallo al enviar correo a ${dto.email}: ${err?.code ?? ''} ${err?.message}`, err?.stack);
             if (!opciones.tolerarFalloCorreo) {
               throw new ServiceUnavailableException(
                 'No se pudo enviar el correo con la contraseña temporal. El usuario NO fue creado.',
