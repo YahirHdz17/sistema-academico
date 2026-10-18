@@ -14,6 +14,7 @@ import {
   IsBoolean,
 } from 'class-validator';
 import { ROLES_SISTEMA } from '../../../common/constants';
+import { ConfirmacionDto } from '../../../common/dto/confirmacion.dto';
 import { PaginationDto } from '../../../common/dto/pagination.dto';
 import { limpiarCorreo, REGEX_GMAIL } from '../../../common/validators/campos';
 
@@ -123,10 +124,21 @@ export class UpdateUsuarioDto {
   @IsOptional()
   @IsBoolean()
   activo?: boolean;
+
+  /** Obligatorios solo al desactivar (activo = false) */
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  motivo?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  passwordConfirmacion?: string;
 }
 
-/** Jefe de carrera -> profesor: departamento y especialidad obligatorios */
-export class ConvertirProfesorDto {
+/** Jefe de carrera -> profesor: departamento y especialidad obligatorios + motivo y contraseña */
+export class ConvertirProfesorDto extends ConfirmacionDto {
   @IsString()
   @IsNotEmpty()
   @MaxLength(100)
@@ -147,4 +159,26 @@ export class ListUsuariosQuery extends PaginationDto {
   @IsOptional()
   @IsIn(ROLES_SISTEMA)
   rol?: string;
+
+  @IsOptional() @IsString() @MaxLength(120)
+  carrera?: string;
+
+  @IsOptional() @IsString() @MaxLength(100)
+  departamento?: string;
+
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(12)
+  semestre?: number;
+
+  @IsOptional() @IsIn(['activo', 'inactivo', 'bloqueado'])
+  estado?: string;
+}
+
+/** Alta masiva: el CSV viaja como texto (el body admite hasta 100 kb) */
+export class ImportarUsuariosDto {
+  @IsString() @MaxLength(95_000, { message: 'El archivo es demasiado grande' })
+  csv: string;
+
+  /** true = solo vista previa */
+  @IsBoolean()
+  simular: boolean;
 }

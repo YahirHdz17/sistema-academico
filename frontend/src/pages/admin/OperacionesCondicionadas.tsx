@@ -3,19 +3,20 @@ import { getErrorMessage } from '@/api/client';
 import { Confirmacion, operacionesApi } from '@/api/operaciones.api';
 import { Alert, Button, Card, CardBody, CardHeader, ConfirmDialog, FormField, PageHeader } from '@/components/ui';
 import Field from '@/components/ui/Field';
-import UserPicker from '@/components/UserPicker';
 
 interface CardProps {
   titulo: string;
   descripcion: string;
   confirmarTexto: string;
+  /** Por qué la acción está condicionada */
+  porQue: string;
   children: ReactNode;
   /** Ejecuta la operación y devuelve el mensaje de éxito. Debe lanzar error si falla. */
   ejecutar: (c: Confirmacion) => Promise<string>;
 }
 
 /** Formulario común: campos propios + motivo + contraseña + diálogo de confirmación */
-function OperacionCard({ titulo, descripcion, confirmarTexto, children, ejecutar }: CardProps) {
+function OperacionCard({ titulo, descripcion, confirmarTexto, porQue, children, ejecutar }: CardProps) {
   const uid = useId();
   const [motivo, setMotivo] = useState('');
   const [password, setPassword] = useState('');
@@ -44,6 +45,7 @@ function OperacionCard({ titulo, descripcion, confirmarTexto, children, ejecutar
       <CardHeader title={titulo} />
       <CardBody className="space-y-4">
         <p className="text-sm text-slate-600">{descripcion}</p>
+        <p className="text-xs italic text-slate-500">¿Por qué está condicionada? {porQue}</p>
 
         <form
           onSubmit={(e) => {
@@ -93,8 +95,9 @@ function CerrarPeriodo() {
   return (
     <OperacionCard
       titulo="Cerrar periodo"
-      descripcion="Cierra todos los grupos activos del periodo indicado: dejan de aceptar inscripciones y los profesores ya no podrán editar sus calificaciones (si aplicaste el ajuste opcional de la Parte 7). Un jefe de carrera puede reabrir grupos individuales."
+      descripcion="Cierra todos los grupos activos del periodo indicado: dejan de aceptar inscripciones. Un jefe de carrera puede reabrir grupos individuales."
       confirmarTexto="Cerrar periodo"
+      porQue="Cierra todos los grupos del periodo a la vez y no se puede deshacer en bloque."
       ejecutar={async (c) => {
         const r = await operacionesApi.cerrarPeriodo({ periodo: periodo.trim(), ...c });
         setPeriodo('');
@@ -117,6 +120,7 @@ function LimpiarCalificacion() {
       titulo="Limpiar calificación"
       descripcion="Borra los parciales y la final de una calificación (por ejemplo, para poder retirar a un alumno de un grupo). El valor anterior queda guardado en la auditoría."
       confirmarTexto="Limpiar calificación"
+      porQue="Borra notas ya capturadas. También es el paso previo para que un jefe pueda retirar a un alumno que ya tiene calificaciones."
       ejecutar={async (c) => {
         const r = await operacionesApi.limpiarCalificacion({ calificacionId: Number(id), ...c });
         setId('');
@@ -132,41 +136,26 @@ function LimpiarCalificacion() {
   );
 }
 
-function ReiniciarPassword() {
-  const [usuarioId, setUsuarioId] = useState('');
-  const [pickerKey, setPickerKey] = useState(0);
-  return (
-    <OperacionCard
-      titulo="Desbloquear cuenta y restablecer contraseña"
-      descripcion="Solo para cuentas bloqueadas por intentos fallidos. Se genera una contraseña temporal que llega por correo al usuario (tú no la ves), se cierra su sesión y se limpia el bloqueo."
-      confirmarTexto="Restablecer contraseña"
-      ejecutar={async (c) => {
-        if (!usuarioId) throw new Error('Selecciona un usuario');
-        const r = await operacionesApi.reiniciarPassword({ usuarioId, ...c });
-        setUsuarioId('');
-        setPickerKey((k) => k + 1);
-        return `${r.message}: ${r.email}`;
-      }}
-    >
-      <FormField label="Usuario bloqueado" htmlFor="op-user">
-        <UserPicker key={pickerKey} id="op-user" onChange={(u) => setUsuarioId(u?.id ?? '')} />
-      </FormField>
-    </OperacionCard>
-  );
-}
-
-export default function OperacionesCondicionadas() {
+export function CierrePeriodo() {
   return (
     <>
       <PageHeader
-        titulo="Operaciones condicionadas"
-        descripcion="Acciones sensibles: requieren tu contraseña y un motivo, y quedan registradas en la auditoría"
+        titulo="Cierre de periodo"
+        descripcion="Acción sensible: requiere tu contraseña y un motivo, y queda registrada en la auditoría"
       />
-      <div className="grid gap-6 xl:grid-cols-2">
-        <CerrarPeriodo />
-        <LimpiarCalificacion />
-        <ReiniciarPassword />
-      </div>
+      <div className="max-w-2xl"><CerrarPeriodo /></div>
+    </>
+  );
+}
+
+export function CorreccionCalificaciones() {
+  return (
+    <>
+      <PageHeader
+        titulo="Corrección de calificaciones"
+        descripcion="Acción sensible: requiere tu contraseña y un motivo, y queda registrada en la auditoría"
+      />
+      <div className="max-w-2xl"><LimpiarCalificacion /></div>
     </>
   );
 }

@@ -30,4 +30,16 @@ export interface EstudianteItem {
   nombre: string;
   apellido_paterno: string;
   apellido_materno: string | null;
+  /** Solo cuando se consulta con grupoId */
+  ya_inscrito?: boolean;
+  puede_inscribirse?: boolean;
+  motivo?: string | null;
+}
+
+export interface Materia {
+  id: number;
+  carrera: string;
+  nombre: string;
+  semestre: number;
+  grupos: number;
 }

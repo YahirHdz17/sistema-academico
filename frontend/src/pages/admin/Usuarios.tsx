@@ -1,13 +1,16 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { Pencil, Plus, Repeat, Search, UserCheck, UserX } from 'lucide-react';
+import { ListChecks, Pencil, Plus, Repeat, Search, Upload, UserCheck, UserX } from 'lucide-react';
 import { catalogosApi } from '@/api/catalogos.api';
 import { getErrorMessage } from '@/api/client';
-import { NuevoUsuario, usuariosApi } from '@/api/usuarios.api';
+import { estudiantesApi } from '@/api/estudiantes.api';
+import { NuevoUsuario, ResumenUsuarios, usuariosApi } from '@/api/usuarios.api';
 import {
   Alert, Badge, Button, Card, CardBody, ConfirmDialog, DataTable, FormField, Modal, PageHeader,
 } from '@/components/ui';
 import type { Column } from '@/components/ui';
 import Field from '@/components/ui/Field';
+import ImportadorCsv from '@/components/ImportadorCsv';
+import JustificarDialog, { Justificacion } from '@/components/JustificarDialog';
 import { ROLES } from '@/config/roles';
 import { useAsync } from '@/hooks/useAsync';
 import { useAuth } from '@/hooks/useAuth';
@@ -22,6 +25,12 @@ const nombreCompleto = (u: UsuarioItem) =>
   [u.nombre, u.apellido_paterno, u.apellido_materno].filter(Boolean).join(' ');
 
 const SEMESTRES = Array.from({ length: 12 }, (_, i) => i + 1);
+const ESTATUS_ESTUDIANTE = ['ACTIVO', 'INACTIVO', 'EGRESADO', 'BAJA'];
+
+const PLANTILLA_USUARIOS = `nombre,apellido_paterno,apellido_materno,correo,telefono,rol,carrera,semestre,departamento,especialidad
+Luis,Mora,Perez,luis.mora@gmail.com,5551230001,ESTUDIANTE,Ingeniería Industrial,1,,
+Ana,Ruiz,Paz,ana.ruiz@gmail.com,5551230002,PROFESOR,,,Industrial,Procesos
+`;
 
 const VACIO = {
   nombre: '', apellidoPaterno: '', apellidoMaterno: '', telefono: '', email: '',
@@ -41,6 +50,10 @@ export default function Usuarios() {
   const [busqueda, setBusqueda] = useState('');
   const [q, setQ] = useState('');
   const [rol, setRol] = useState('');
+  const [fCarrera, setFCarrera] = useState('');
+  const [fDepto, setFDepto] = useState('');
+  const [fSemestre, setFSemestre] = useState('');
+  const [fEstado, setFEstado] = useState('');
   const [page, setPage] = useState(1);
   const [tick, setTick] = useState(0);
   const [resultado, setResultado] = useState<Paginado<UsuarioItem> | null>(null);
@@ -65,14 +78,23 @@ export default function Usuarios() {
     setCargando(true);
     setError('');
     usuariosApi
-      .listar({ search: q || undefined, rol: rol || undefined, page, limit: 15 })
+      .listar({
+        search: q || undefined,
+        rol: rol || undefined,
+        carrera: fCarrera || undefined,
+        departamento: fDepto || undefined,
+        semestre: fSemestre ? Number(fSemestre) : undefined,
+        estado: fEstado || undefined,
+        page,
+        limit: 15,
+      })
       .then((r) => vigente && setResultado(r))
       .catch((e) => vigente && setError(getErrorMessage(e)))
       .finally(() => vigente && setCargando(false));
     return () => {
       vigente = false;
     };
-  }, [q, rol, page, tick]);
+  }, [q, rol, fCarrera, fDepto, fSemestre, fEstado, page, tick]);
 
   // ---- Crear ----
   const [crearAbierto, setCrearAbierto] = useState(false);
@@ -191,8 +213,7 @@ export default function Usuarios() {
     setErrConv('');
   }
 
-  async function confirmarConversion(e: FormEvent) {
-    e.preventDefault();
+  async function confirmarConversion(j: Justificacion) {
     if (!convertir) return;
     setErrConv('');
     setConvirtiendo(true);
@@ -200,6 +221,7 @@ export default function Usuarios() {
       const r = await usuariosApi.convertirProfesor(convertir.id, {
         departamento: conv.departamento,
         especialidad: conv.especialidad.trim(),
+        ...j,
       });
       setConvertir(null);
       setAviso({
@@ -218,20 +240,49 @@ export default function Usuarios() {
   const [cambio, setCambio] = useState<UsuarioItem | null>(null);
   const [procesando, setProcesando] = useState(false);
 
-  async function confirmarCambio() {
+  const [errCambio, setErrCambio] = useState('');
+
+  async function confirmarCambio(j?: Justificacion) {
     if (!cambio) return;
     setProcesando(true);
+    setErrCambio('');
     try {
-      await usuariosApi.actualizar(cambio.id, { activo: !cambio.activo });
+      // Desactivar exige motivo + contraseña; reactivar no
+      await usuariosApi.actualizar(cambio.id, { activo: !cambio.activo, ...(cambio.activo ? j : {}) });
       setAviso({ tipo: 'success', texto: cambio.activo ? 'Usuario desactivado' : 'Usuario reactivado' });
+      setCambio(null);
       recargar();
     } catch (err) {
-      setAviso({ tipo: 'error', texto: getErrorMessage(err) });
+      setErrCambio(getErrorMessage(err));
     } finally {
       setProcesando(false);
-      setCambio(null);
     }
   }
+
+  // ---- Estatus del estudiante ----
+  const [estDe, setEstDe] = useState<UsuarioItem | null>(null);
+  const [nuevoEst, setNuevoEst] = useState('ACTIVO');
+  const [errEst, setErrEst] = useState('');
+  const [cambiandoEst, setCambiandoEst] = useState(false);
+
+  async function confirmarEstatus(j: Justificacion) {
+    if (!estDe?.estudiante_id) return;
+    setErrEst('');
+    setCambiandoEst(true);
+    try {
+      await estudiantesApi.actualizar(estDe.estudiante_id, { estatus: nuevoEst, ...j });
+      setAviso({ tipo: 'success', texto: `Estatus del estudiante cambiado a ${nuevoEst}` });
+      setEstDe(null);
+      recargar();
+    } catch (err) {
+      setErrEst(getErrorMessage(err));
+    } finally {
+      setCambiandoEst(false);
+    }
+  }
+
+  // ---- Importar CSV ----
+  const [importarAbierto, setImportarAbierto] = useState(false);
 
   const columnas: Column<UsuarioItem>[] = [
     {
@@ -255,9 +306,28 @@ export default function Usuarios() {
       ),
     },
     {
+      key: 'carrera',
+      header: 'Carrera / Área',
+      render: (u) => (
+        <div>
+          <p>{u.carrera ?? u.departamento ?? '—'}</p>
+          {u.semestre && <p className="text-xs text-slate-500">{u.semestre}° semestre</p>}
+        </div>
+      ),
+    },
+    { key: 'numero', header: 'No. control / empleado' },
+    {
       key: 'activo',
       header: 'Estatus',
-      render: (u) => <Badge tone={u.activo ? 'green' : 'red'}>{u.activo ? 'Activo' : 'Inactivo'}</Badge>,
+      render: (u) => (
+        <div className="space-y-1">
+          <Badge tone={u.activo ? 'green' : 'red'}>{u.activo ? 'Activo' : 'Inactivo'}</Badge>
+          {u.bloqueado && <div><Badge tone="yellow">Bloqueada</Badge></div>}
+          {u.estudiante_estatus && u.estudiante_estatus !== 'ACTIVO' && (
+            <p className="text-xs text-slate-500">Alumno: {u.estudiante_estatus}</p>
+          )}
+        </div>
+      ),
     },
     { key: 'ultimo_login', header: 'Último acceso', render: (u) => formatDateTime(u.ultimo_login) },
     {
@@ -269,6 +339,14 @@ export default function Usuarios() {
           <Button variant="ghost" size="sm" aria-label="Editar" onClick={() => abrirEdicion(u)}>
             <Pencil className="h-4 w-4" />
           </Button>
+          {u.estudiante_id && (
+            <Button
+              variant="ghost" size="sm" aria-label="Cambiar estatus del estudiante" title="Cambiar estatus del estudiante"
+              onClick={() => { setEstDe(u); setNuevoEst(u.estudiante_estatus ?? 'ACTIVO'); setErrEst(''); }}
+            >
+              <ListChecks className="h-4 w-4 text-brand-700" />
+            </Button>
+          )}
           {u.roles.includes('JEFE_CARRERA') && (
             <Button
               variant="ghost" size="sm" aria-label="Convertir en profesor" title="Convertir en profesor"
@@ -281,7 +359,7 @@ export default function Usuarios() {
             variant="ghost" size="sm" disabled={u.id === yo?.id}
             title={u.id === yo?.id ? 'No puedes desactivarte a ti mismo' : undefined}
             aria-label={u.activo ? 'Desactivar' : 'Reactivar'}
-            onClick={() => setCambio(u)}
+            onClick={() => { setErrCambio(''); setCambio(u); }}
           >
             {u.activo ? <UserX className="h-4 w-4 text-red-600" /> : <UserCheck className="h-4 w-4 text-emerald-600" />}
           </Button>
@@ -295,7 +373,12 @@ export default function Usuarios() {
       <PageHeader
         titulo="Usuarios"
         descripcion="Alta de usuarios (un solo rol por usuario), edición y activación"
-        acciones={<Button onClick={abrirCrear}><Plus className="h-4 w-4" /> Nuevo usuario</Button>}
+        acciones={
+          <>
+            <Button variant="outline" onClick={() => setImportarAbierto(true)}><Upload className="h-4 w-4" /> Importar CSV</Button>
+            <Button onClick={abrirCrear}><Plus className="h-4 w-4" /> Nuevo usuario</Button>
+          </>
+        }
       />
 
       {aviso && <div className="mb-4"><Alert variant={aviso.tipo}>{aviso.texto}</Alert></div>}
@@ -315,6 +398,36 @@ export default function Usuarios() {
           >
             <option value="">Todos los roles</option>
             {ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
+          </select>
+          <select
+            className="input w-56" aria-label="Filtrar por carrera" value={fCarrera}
+            onChange={(e) => { setFCarrera(e.target.value); setPage(1); }}
+          >
+            <option value="">Todas las carreras</option>
+            {carreras.map((c) => <option key={c.nombre} value={c.nombre}>{c.nombre}</option>)}
+          </select>
+          <select
+            className="input w-52" aria-label="Filtrar por departamento" value={fDepto}
+            onChange={(e) => { setFDepto(e.target.value); setPage(1); }}
+          >
+            <option value="">Todos los departamentos</option>
+            {departamentos.map((d) => <option key={d} value={d}>{d}</option>)}
+          </select>
+          <select
+            className="input w-40" aria-label="Filtrar por semestre" value={fSemestre}
+            onChange={(e) => { setFSemestre(e.target.value); setPage(1); }}
+          >
+            <option value="">Todos los semestres</option>
+            {SEMESTRES.map((s) => <option key={s} value={s}>{s}°</option>)}
+          </select>
+          <select
+            className="input w-40" aria-label="Filtrar por estado" value={fEstado}
+            onChange={(e) => { setFEstado(e.target.value); setPage(1); }}
+          >
+            <option value="">Todos los estados</option>
+            <option value="activo">Activos</option>
+            <option value="inactivo">Inactivos</option>
+            <option value="bloqueado">Bloqueados</option>
           </select>
         </CardBody>
 
@@ -473,53 +586,119 @@ export default function Usuarios() {
       </Modal>
 
       {/* ---------- Jefe -> Profesor ---------- */}
-      <Modal
+      <JustificarDialog
         open={!!convertir}
-        onClose={() => !convirtiendo && setConvertir(null)}
-        title="Convertir jefe de carrera en profesor"
-        footer={
+        titulo="Convertir jefe de carrera en profesor"
+        mensaje={
           <>
-            <Button variant="outline" onClick={() => setConvertir(null)} disabled={convirtiendo}>Cancelar</Button>
-            <Button type="submit" form="form-convertir" loading={convirtiendo}>Convertir</Button>
-          </>
-        }
-      >
-        <form id="form-convertir" onSubmit={confirmarConversion} className="space-y-4">
-          {errConv && <Alert variant="error">{errConv}</Alert>}
-          <p className="text-sm text-slate-600">
             <strong>{convertir && nombreCompleto(convertir)}</strong> dejará de ser jefe de{' '}
             <strong>{convertir?.carrera_jefe}</strong>; esa carrera quedará disponible para otro jefe.
-          </p>
-          <Alert variant="info">
             Conservará su correo actual y se cerrará su sesión para aplicar el cambio de rol.
-          </Alert>
-          <FormField label="Departamento" htmlFor="c-dep">
-            <select id="c-dep" className="input" required value={conv.departamento} onChange={(e) => setConv((s) => ({ ...s, departamento: e.target.value }))}>
-              <option value="">Selecciona un departamento…</option>
-              {departamentos.map((d) => <option key={d} value={d}>{d}</option>)}
-            </select>
-          </FormField>
-          <Field id="c-esp" label="Especialidad" required maxLength={100} value={conv.especialidad} onChange={(v) => setConv((s) => ({ ...s, especialidad: v }))} />
-        </form>
-      </Modal>
-
-      {/* ---------- Activar / desactivar ---------- */}
-      <ConfirmDialog
-        open={!!cambio}
-        titulo={cambio?.activo ? 'Desactivar usuario' : 'Reactivar usuario'}
-        mensaje={
-          cambio?.activo ? (
-            <>Se desactivará a <strong>{cambio && nombreCompleto(cambio)}</strong> y se cerrará su sesión. Su historial se conserva.</>
-          ) : (
-            <>Se reactivará a <strong>{cambio && nombreCompleto(cambio)}</strong>; podrá iniciar sesión de nuevo.</>
-          )
+          </>
         }
-        confirmarTexto={cambio?.activo ? 'Desactivar' : 'Reactivar'}
-        peligro={!!cambio?.activo}
+        porQue="Cambia los permisos de una persona y deja una carrera sin jefe."
+        confirmarTexto="Convertir"
+        loading={convirtiendo}
+        error={errConv}
+        onConfirm={confirmarConversion}
+        onCancel={() => setConvertir(null)}
+      >
+        <FormField label="Departamento" htmlFor="c-dep">
+          <select id="c-dep" className="input" required value={conv.departamento} onChange={(e) => setConv((x) => ({ ...x, departamento: e.target.value }))}>
+            <option value="">Selecciona un departamento…</option>
+            {departamentos.map((d) => <option key={d} value={d}>{d}</option>)}
+          </select>
+        </FormField>
+        <Field id="c-esp" label="Especialidad" required maxLength={100} value={conv.especialidad} onChange={(v) => setConv((x) => ({ ...x, especialidad: v }))} />
+      </JustificarDialog>
+
+      {/* ---------- Desactivar (con justificación) ---------- */}
+      <JustificarDialog
+        open={!!cambio && cambio.activo}
+        titulo="Desactivar usuario"
+        mensaje={<>Se desactivará a <strong>{cambio && nombreCompleto(cambio)}</strong> y se cerrará su sesión. Su historial se conserva.</>}
+        porQue="Deja a una persona sin acceso al sistema."
+        confirmarTexto="Desactivar"
+        peligro
         loading={procesando}
-        onConfirm={confirmarCambio}
+        error={errCambio}
+        onConfirm={(j) => void confirmarCambio(j)}
         onCancel={() => setCambio(null)}
       />
+
+      {/* ---------- Reactivar ---------- */}
+      <ConfirmDialog
+        open={!!cambio && !cambio.activo}
+        titulo="Reactivar usuario"
+        mensaje={<>Se reactivará a <strong>{cambio && nombreCompleto(cambio)}</strong>; podrá iniciar sesión de nuevo.</>}
+        confirmarTexto="Reactivar"
+        loading={procesando}
+        onConfirm={() => void confirmarCambio()}
+        onCancel={() => setCambio(null)}
+      />
+
+      {/* ---------- Estatus del estudiante ---------- */}
+      <JustificarDialog
+        open={!!estDe}
+        titulo="Cambiar estatus del estudiante"
+        mensaje={<><strong>{estDe && nombreCompleto(estDe)}</strong> · No. de control {estDe?.numero}</>}
+        porQue="Un estudiante que no está ACTIVO no puede inscribirse en grupos."
+        confirmarTexto="Cambiar estatus"
+        peligro
+        loading={cambiandoEst}
+        error={errEst}
+        onConfirm={confirmarEstatus}
+        onCancel={() => setEstDe(null)}
+      >
+        <FormField label="Nuevo estatus" htmlFor="est-nuevo">
+          <select id="est-nuevo" className="input" value={nuevoEst} onChange={(e) => setNuevoEst(e.target.value)}>
+            {ESTATUS_ESTUDIANTE.map((x) => <option key={x} value={x}>{x}</option>)}
+          </select>
+        </FormField>
+      </JustificarDialog>
+
+      {/* ---------- Importar CSV ---------- */}
+      <Modal open={importarAbierto} onClose={() => setImportarAbierto(false)} title="Alta masiva de usuarios" size="xl">
+        <ImportadorCsv<ResumenUsuarios>
+          titulo="Importar usuarios (CSV)"
+          descripcion={
+            <>
+              Columnas: nombre, apellido_paterno, apellido_materno, correo (@gmail.com), telefono (10 dígitos), rol,
+              carrera, semestre, departamento y especialidad. Máximo 100 filas por carga. Cada usuario recibe su
+              contraseña temporal por correo.
+            </>
+          }
+          plantillaNombre="plantilla_usuarios.csv"
+          plantillaCsv={PLANTILLA_USUARIOS}
+          vistaPrevia={(csv) => usuariosApi.importar(csv, true)}
+          puedeConfirmar={(p) => (p.validas ?? 0) > 0}
+          etiquetaConfirmar={(p) => `Crear ${p.validas} usuario(s) válidos`}
+          confirmar={async (csv) => {
+            const r = await usuariosApi.importar(csv, false);
+            return (
+              `Creados: ${r.creados}. Con error: ${typeof r.errores === 'number' ? r.errores : 0}.` +
+              (r.sinCorreo ? ` ${r.sinCorreo} sin correo enviado (deben usar "Olvidé mi contraseña").` : '') +
+              (r.resultados?.length ? ' Filas con problema: ' + r.resultados.map((x) => `fila ${x.fila} (${x.mensaje})`).join('; ') : '')
+            );
+          }}
+          onTerminado={recargar}
+          renderVista={(p) => (
+            <div className="space-y-2 text-sm">
+              <p>
+                <strong>{p.total}</strong> fila(s) · <strong>{p.validas}</strong> válida(s) ·{' '}
+                <strong className={p.conErrores ? 'text-red-600' : ''}>{p.conErrores}</strong> con error. Las filas con error se omiten.
+              </p>
+              {Array.isArray(p.errores) && p.errores.length > 0 && (
+                <Alert variant="error">
+                  <ul className="list-disc pl-5">
+                    {p.errores.map((e) => <li key={e.fila}>Fila {e.fila} ({e.correo}): {e.mensaje}</li>)}
+                  </ul>
+                </Alert>
+              )}
+            </div>
+          )}
+        />
+      </Modal>
     </>
   );
 }

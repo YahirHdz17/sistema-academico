@@ -8,27 +8,25 @@ import {
   Alert, Badge, Button, Card, CardBody, ConfirmDialog, DataTable, FormField, Modal, PageHeader,
 } from '@/components/ui';
 import type { Column } from '@/components/ui';
-import Field from '@/components/ui/Field';
 import { useAsync } from '@/hooks/useAsync';
 import type { GrupoProfesor } from '@/types/profesor';
 import { catalogosApi } from '@/api/catalogos.api';
 import { useAuth } from '@/hooks/useAuth';
-import { MATERIAS_POR_CARRERA } from '@/config/catalogos';
-
+import { reticulaApi } from '@/api/reticula.api';
 
 const sinAcentos = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 interface FormGrupo {
-  clave: string;
-  materia: string;
+  materiaId: string; // id de la retícula
   carrera: string;
   periodo: string;
   profesorId: string; // '' = sin profesor
   cupoMaximo: string;
 }
 const ANIO = new Date().getFullYear();
-const VACIO: FormGrupo = { clave: '', materia: '', carrera: '', periodo: '', profesorId: '', cupoMaximo: '40' };
-const OPCIONES_PERIODO = [ANIO - 1, ANIO, ANIO + 1].flatMap((a) => [`ENE-JUN ${a}`, `AGO-DIC ${a}`]);
+const VACIO: FormGrupo = { materiaId: '', carrera: '', periodo: '', profesorId: '', cupoMaximo: '40' };
+// Desde el año actual en adelante (el backend también rechaza años pasados)
+const OPCIONES_PERIODO = Array.from({ length: 4 }, (_, i) => ANIO + i).flatMap((a) => [`ENE-JUN ${a}`, `AGO-DIC ${a}`]);
 
 export default function GestionGrupos() {
   // Grupos y profesores se cargan juntos (el select de profesor solo muestra activos)
@@ -59,11 +57,9 @@ export default function GestionGrupos() {
   const catalogos = useAsync(() => catalogosApi.obtener());
   const carreras = (catalogos.data?.carreras ?? []).map((c) => c.nombre);
 
-  const materiasDeCarrera = MATERIAS_POR_CARRERA[form.carrera] ?? [];
-  const opcionesMateria =
-    form.materia && !materiasDeCarrera.includes(form.materia)
-      ? [form.materia, ...materiasDeCarrera]
-      : materiasDeCarrera;
+  const reticula = useAsync(() => reticulaApi.listar());
+  const materias = (reticula.data ?? []).filter((m) => !form.carrera || m.carrera === form.carrera);
+  const sinReticula = !reticula.loading && !reticula.error && (reticula.data ?? []).length === 0;
 
   const lista = useMemo(() => {
     const q = sinAcentos(busqueda.trim());
@@ -85,8 +81,7 @@ export default function GestionGrupos() {
 
   function abrirEdicion(g: GrupoProfesor) {
     setForm({
-      clave: g.clave,
-      materia: g.materia,
+      materiaId: g.materia_id ? String(g.materia_id) : '',
       carrera: g.carrera,
       periodo: g.periodo,
       profesorId: g.profesor_id ? String(g.profesor_id) : '',
@@ -102,19 +97,25 @@ export default function GestionGrupos() {
     setErrForm('');
     setGuardando(true);
     try {
-      const base = {
-        clave: form.clave.trim(),
-        materia: form.materia.trim(),
-        carrera: form.carrera.trim(),
-        periodo: form.periodo.trim(),
-        cupoMaximo: Number(form.cupoMaximo),
-      };
+      const materiaId = form.materiaId ? Number(form.materiaId) : undefined;
       if (modal.editando) {
-        const dto: EditarGrupo = { ...base, profesorId: form.profesorId ? Number(form.profesorId) : null };
+        const dto: EditarGrupo = {
+          // Solo se envía lo que cambió: un grupo de un periodo pasado puede seguir editándose
+          materiaId: materiaId !== modal.editando.materia_id ? materiaId : undefined,
+          periodo: form.periodo !== modal.editando.periodo ? form.periodo : undefined,
+          cupoMaximo: Number(form.cupoMaximo),
+          profesorId: form.profesorId ? Number(form.profesorId) : null,
+        };
         await gruposApi.actualizar(modal.editando.id, dto);
         setAviso({ tipo: 'success', texto: 'Grupo actualizado' });
       } else {
-        const dto: NuevoGrupo = { ...base, profesorId: form.profesorId ? Number(form.profesorId) : undefined };
+        if (!materiaId) throw new Error('Selecciona una materia');
+        const dto: NuevoGrupo = {
+          materiaId,
+          periodo: form.periodo,
+          cupoMaximo: Number(form.cupoMaximo),
+          profesorId: form.profesorId ? Number(form.profesorId) : undefined,
+        };
         await gruposApi.crear(dto);
         setAviso({ tipo: 'success', texto: 'Grupo creado' });
       }
@@ -200,8 +201,17 @@ export default function GestionGrupos() {
       <PageHeader
         titulo="Grupos"
         descripcion="Creación de grupos y asignación de profesores"
-        acciones={<Button onClick={abrirNuevo}><Plus className="h-4 w-4" /> Nuevo grupo</Button>}
+        acciones={<Button onClick={abrirNuevo} disabled={sinReticula}><Plus className="h-4 w-4" /> Nuevo grupo</Button>}
       />
+
+      {sinReticula && (
+        <div className="mb-4">
+          <Alert variant="info">
+            Tu carrera aún no tiene retícula, así que no se pueden crear grupos.{' '}
+            <Link to="/jefe-carrera/reticula" className="font-semibold underline">Importar la retícula</Link>
+          </Alert>
+        </div>
+      )}
 
       {aviso && <div className="mb-4"><Alert variant={aviso.tipo}>{aviso.texto}</Alert></div>}
 
@@ -254,46 +264,45 @@ export default function GestionGrupos() {
         <form id="form-grupo" onSubmit={guardar} className="space-y-4">
           {errForm && <Alert variant="error">{errForm}</Alert>}
 
-          <div className="grid gap-4 sm:grid-cols-3">
-            <Field id="g-clave" label="Clave" required inputMode="numeric" maxLength={5}
-            pattern="[0-9]{5}" title="La clave debe tener exactamente 5 dígitos"
-            hint="5 dígitos"
-            value={form.clave} onChange={(v) => set('clave')(v.replace(/\D/g, '').slice(0, 5))}
-            />
-            <div className="sm:col-span-2">
-              <FormField label="Materia" htmlFor="g-materia">
-                <select
-                  id="g-materia" className="input" required
-                  value={form.materia} onChange={(e) => set('materia')(e.target.value)}
-                >
-                  <option value="">Selecciona una materia…</option>
-                  {opcionesMateria.map((m) => <option key={m} value={m}>{m}</option>)}
-                </select>
-              </FormField>
-            </div>
-          </div>
+          {!modal?.editando && (
+            <Alert variant="info">La clave (5 dígitos) se genera automáticamente al crear el grupo.</Alert>
+          )}
+          {modal?.editando && <p className="text-sm text-slate-600">Clave: <strong>{modal.editando.clave}</strong></p>}
+
+          <FormField
+            label="Materia (de la retícula)" htmlFor="g-materia"
+            hint={modal?.editando && modal.editando.inscritos > 0 ? 'No se puede cambiar: el grupo ya tiene alumnos inscritos' : undefined}
+          >
+            <select
+              id="g-materia" className="input" required={!modal?.editando}
+              disabled={!!modal?.editando && modal.editando.inscritos > 0}
+              value={form.materiaId} onChange={(e) => set('materiaId')(e.target.value)}
+            >
+              <option value="">Selecciona una materia…</option>
+              {materias.map((m) => <option key={m.id} value={m.id}>{m.semestre}° · {m.nombre}</option>)}
+            </select>
+          </FormField>
 
           <div className="grid gap-4 sm:grid-cols-2">
-              <FormField label="Carrera" htmlFor="g-carrera" hint={user?.carrera ? 'Solo puedes crear grupos de tu carrera' : undefined}>
+            <FormField label="Carrera" htmlFor="g-carrera" hint={user?.carrera ? 'Solo puedes crear grupos de tu carrera' : undefined}>
               <select
                 id="g-carrera" className="input" required disabled={!!user?.carrera}
                 value={form.carrera}
-                onChange={(e) => setForm((f) => ({ ...f, carrera: e.target.value, materia: '' }))}
+                onChange={(e) => setForm((f) => ({ ...f, carrera: e.target.value, materiaId: '' }))}
               >
                 <option value="">Selecciona una carrera…</option>
                 {carreras.map((c) => <option key={c} value={c}>{c}</option>)}
               </select>
             </FormField>
-            
-               <FormField label="Periodo" htmlFor="g-periodo">
-                <select id="g-periodo" className="input" required value={form.periodo}
-                  onChange={(e) => set('periodo')(e.target.value)}>
-                    <option value="">Selecciona un periodo…</option>
-                    {(form.periodo && !OPCIONES_PERIODO.includes(form.periodo)
-                      ? [form.periodo, ...OPCIONES_PERIODO] : OPCIONES_PERIODO
-                      ).map((p) => <option key={p} value={p}>{p}</option>)}
-                  </select>
-               </FormField>
+
+            <FormField label="Periodo" htmlFor="g-periodo">
+              <select id="g-periodo" className="input" required value={form.periodo} onChange={(e) => set('periodo')(e.target.value)}>
+                <option value="">Selecciona un periodo…</option>
+                {(form.periodo && !OPCIONES_PERIODO.includes(form.periodo)
+                  ? [form.periodo, ...OPCIONES_PERIODO] : OPCIONES_PERIODO
+                ).map((p) => <option key={p} value={p}>{p}</option>)}
+              </select>
+            </FormField>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
@@ -307,8 +316,10 @@ export default function GestionGrupos() {
                 ))}
               </select>
             </FormField>
-            <Field id="g-cupo" label="Cupo máximo" type="number" min={1} max={200} required
-                   value={form.cupoMaximo} onChange={set('cupoMaximo')} />
+            <FormField label="Cupo máximo" htmlFor="g-cupo">
+              <input id="g-cupo" className="input" type="number" min={1} max={200} required
+                     value={form.cupoMaximo} onChange={(e) => set('cupoMaximo')(e.target.value)} />
+            </FormField>
           </div>
         </form>
       </Modal>
