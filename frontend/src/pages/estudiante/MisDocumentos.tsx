@@ -51,7 +51,7 @@ export default function MisDocumentos() {
   }
 
   const columnas: Column<Documento>[] = [
-    { key: 'tipo', header: 'Tipo', render: (d) => etiqueta(TIPOS_DOCUMENTO, d.tipo) },
+    { key: 'tipo', header: 'Tipo', render: (d) => etiqueta([...TIPOS_DOCUMENTO, { value: 'CONSTANCIA', label: 'Constancia' }], d.tipo) },
     {
       key: 'nombre_original',
       header: 'Archivo',

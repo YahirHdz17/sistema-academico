@@ -10,6 +10,7 @@ import { PerfilesService } from '../perfiles/perfiles.service';
 import { AuthUser } from '../../common/interfaces/auth.interfaces';
 import { mapDbError } from '../../common/utils/db-errors';
 import { Where } from '../../common/utils/sql';
+import { Readable } from 'stream';
 import { ListDocumentosQuery, RevisionDocumentoDto, SubirDocumentoDto } from './dto/documentos.dto';
 
 @Injectable()
@@ -96,9 +97,9 @@ export class DocumentosService {
     return rows;
   }
 
-  async archivo(id: number, user: AuthUser) {
+    async archivo(id: number, user: AuthUser) {
     const { rows } = await this.db.query(
-      `SELECT d.nombre_original, d.mime_type, d.ruta_archivo, e.usuario_id
+      `SELECT d.nombre_original, d.mime_type, d.ruta_archivo, d.contenido, e.usuario_id
          FROM documentos d JOIN estudiantes e ON e.id = d.estudiante_id
         WHERE d.id = $1`,
       [id],
@@ -110,6 +111,10 @@ export class DocumentosService {
     if (!esDueno && !user.permisos.includes('documentos:revisar')) {
       throw new ForbiddenException('No puedes acceder a este documento');
     }
+
+    // Documentos del sistema (constancias): el PDF vive en la base de datos
+    if (doc.contenido) return { doc, stream: Readable.from([doc.contenido as Buffer]) };
+
     const ruta = join(this.dir, doc.ruta_archivo);
     if (!existsSync(ruta)) throw new NotFoundException('Archivo no disponible');
     return { doc, stream: createReadStream(ruta) };
@@ -153,13 +158,13 @@ export class DocumentosService {
             throw new ConflictException('Un documento aprobado no se puede eliminar');
           }
           await c.query(`DELETE FROM documentos WHERE id = $1`, [id]);
-          return rows[0].ruta_archivo as string;
+          return rows[0].ruta_archivo as string | null;
         },
         { userId: user.userId, ip },
       )
       .catch(mapDbError);
 
-    await unlink(join(this.dir, ruta)).catch(() => undefined);
+    if (ruta) await unlink(join(this.dir, ruta)).catch(() => undefined);
     return { message: 'Documento eliminado' };
   }
 }

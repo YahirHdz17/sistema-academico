@@ -11,10 +11,10 @@ export const TIPOS_DOCUMENTO: { value: string; label: string }[] = [
 ];
 
 export const TIPOS_SOLICITUD: { value: string; label: string }[] = [
-  { value: 'CONSTANCIA', label: 'Constancia' },
+  { value: 'CONSTANCIA', label: 'Constancia de estudios' },
   { value: 'REVISION_CALIFICACION', label: 'Revisión de calificación' },
   { value: 'BAJA_TEMPORAL', label: 'Baja temporal' },
-  { value: 'CAMBIO_GRUPO', label: 'Cambio de grupo' },
+  { value: 'BAJA_MATERIA', label: 'Baja de materia' },
   { value: 'OTRA', label: 'Otra' },
 ];
 

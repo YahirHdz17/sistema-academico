@@ -27,6 +27,7 @@ export const NAV_BY_ROLE: Record<Rol, NavItem[]> = {
     { to: '/jefe-carrera/reticula', label: 'Retícula', icon: Library },
     { to: '/jefe-carrera/grupos', label: 'Grupos', icon: Layers },
     { to: '/jefe-carrera/asignacion', label: 'Asignación de alumnos', icon: UserPlus },
+    { to: '/jefe-carrera/solicitudes', label: 'Solicitudes', icon: Inbox },
     { to: '/jefe-carrera/importar-alumnos', label: 'Importar alumnos', icon: FileUp },
   ],
   ADMIN: [

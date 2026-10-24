@@ -24,7 +24,7 @@ const ESTATUS: Record<string, { tone: Tone; label: string }> = {
   PENDIENTE: { tone: 'yellow', label: 'Pendiente' },
   EN_REVISION: { tone: 'blue', label: 'En revisión' },
   APROBADO: { tone: 'green', label: 'Aprobado' },
-  APROBADA: { tone: 'green', label: 'Aprobada' },
+  APROBADA: { tone: 'green', label: 'Aceptada' },
   RECHAZADO: { tone: 'red', label: 'Rechazado' },
   RECHAZADA: { tone: 'red', label: 'Rechazada' },
   CANCELADA: { tone: 'gray', label: 'Cancelada' },

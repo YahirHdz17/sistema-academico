@@ -26,8 +26,8 @@ export class SolicitudesController {
   }
 
   @Get() @Permisos('solicitudes:gestionar')
-  listar(@Query() q: ListSolicitudesQuery) {
-    return this.service.listar(q);
+  listar(@Query() q: ListSolicitudesQuery, @CurrentUser() user: AuthUser) {
+    return this.service.listar(q, user);
   }
 
   @Patch(':id/resolver') @Permisos('solicitudes:gestionar')

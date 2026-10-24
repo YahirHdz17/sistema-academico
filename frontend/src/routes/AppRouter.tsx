@@ -28,6 +28,7 @@ import CapturaCalificaciones from '@/pages/profesor/CapturaCalificaciones';
 import GestionProfesores from '@/pages/jefe-carrera/GestionProfesores';
 import GestionGrupos from '@/pages/jefe-carrera/GestionGrupos';
 import AsignacionAlumnos from '@/pages/jefe-carrera/AsignacionAlumnos';
+import SolicitudesJefe from '@/pages/jefe-carrera/Solicitudes';
 
 import Usuarios from '@/pages/admin/Usuarios';
 import RolesPermisos from '@/pages/admin/RolesPermisos';
@@ -165,6 +166,7 @@ export default function AppRouter() {
           <Route path="reticula" element={<Reticula />} />
           <Route path="importar-alumnos" element={<ImportarAlumnos />} />
           <Route path="perfil" element={<Perfil />} />
+          <Route path="solicitudes" element={<SolicitudesJefe />} />
         </Route>
       </Route>
 

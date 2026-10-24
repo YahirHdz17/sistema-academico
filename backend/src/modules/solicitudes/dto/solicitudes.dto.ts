@@ -1,14 +1,17 @@
-import { IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { TIPOS_SOLICITUD } from '../../../common/constants';
 
 export class CreateSolicitudDto {
   @IsIn(TIPOS_SOLICITUD) tipo: string;
-  @IsString() @MinLength(3) @MaxLength(200) asunto: string;
+  /** Opcional: se genera automáticamente salvo en "Otra" */
+  @IsOptional() @IsString() @MinLength(3) @MaxLength(200) asunto?: string;
   @IsOptional() @IsString() @MaxLength(2000) descripcion?: string;
+  /** Obligatorio en Revisión de calificación y Baja de materia */
+  @IsOptional() @IsInt() grupoId?: number;
 }
 
 export class ResolverSolicitudDto {
-  @IsIn(['EN_REVISION', 'APROBADA', 'RECHAZADA']) estatus: string;
+  @IsIn(['APROBADA', 'RECHAZADA']) estatus: string;
   @IsOptional() @IsString() @MaxLength(2000) respuesta?: string;
 }
 

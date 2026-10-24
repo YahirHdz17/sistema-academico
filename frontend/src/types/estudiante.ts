@@ -47,4 +47,8 @@ export interface Solicitud {
   respuesta: string | null;
   resuelto_en: string | null;
   created_at: string;
+  grupo_id: number | null;
+  grupo_clave: string | null;
+  grupo_materia: string | null;
+  documento_id: number | null;
 }

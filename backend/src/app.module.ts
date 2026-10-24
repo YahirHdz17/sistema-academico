@@ -20,6 +20,8 @@ import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RbacGuard } from './common/guards/rbac.guard';
 import { CatalogosModule } from './modules/catalogos/catalogos.module';
 import { ReticulaModule } from './modules/reticula/reticula.module';
+import { NotificacionesModule } from './modules/notificaciones/notificaciones.module';
+
 
 @Module({
   imports: [
@@ -41,6 +43,7 @@ import { ReticulaModule } from './modules/reticula/reticula.module';
     AuditModule,
     HealthModule,
     ReticulaModule,
+    NotificacionesModule
   ],
   providers: [
     // Orden: 1) rate limit, 2) autenticación JWT, 3) autorización RBAC

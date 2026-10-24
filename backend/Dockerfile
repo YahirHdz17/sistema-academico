@@ -14,6 +14,7 @@ ENV NODE_ENV=production
 COPY package*.json ./
 RUN if [ -f package-lock.json ]; then npm ci --omit=dev; else npm install --omit=dev; fi
 COPY --from=build /app/dist ./dist
+COPY --from=build /app/assets ./assets
 RUN mkdir -p /app/uploads && chown -R node:node /app
 USER node
 EXPOSE 3000
