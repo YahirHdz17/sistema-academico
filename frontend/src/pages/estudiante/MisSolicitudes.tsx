@@ -203,6 +203,10 @@ export default function MisSolicitudes() {
             <Alert variant="info">Si tu jefe de carrera la acepta, serás retirado del grupo de inmediato.</Alert>
           )}
 
+          {tipo === 'REVISION_CALIFICACION' && (
+            <Alert variant="info">La solicitud se enviará al profesor del grupo que elijas, quien podrá aceptarla o rechazarla.</Alert>
+          )}
+
           {tipo === 'OTRA' && (
             <FormField label="Asunto" htmlFor="sol-asunto" hint="Entre 3 y 200 caracteres">
               <input id="sol-asunto" className="input" required minLength={3} maxLength={200}

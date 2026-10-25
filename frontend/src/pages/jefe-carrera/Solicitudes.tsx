@@ -10,7 +10,7 @@ import { etiqueta, TIPOS_SOLICITUD } from '@/config/catalogos';
 import { formatDateTime } from '@/lib/format';
 
 const sinAcentos = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-const TIPOS_BANDEJA = TIPOS_SOLICITUD.filter((t) => t.value !== 'CONSTANCIA');
+const TIPOS_BANDEJA = TIPOS_SOLICITUD.filter((t) => !['CONSTANCIA', 'REVISION_CALIFICACION'].includes(t.value));
 
 export default function SolicitudesJefe() {
   const [estatus, setEstatus] = useState('PENDIENTE');

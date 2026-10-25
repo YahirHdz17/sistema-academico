@@ -29,6 +29,22 @@ export class SolicitudesController {
   listar(@Query() q: ListSolicitudesQuery, @CurrentUser() user: AuthUser) {
     return this.service.listar(q, user);
   }
+  
+    /** Bandeja del profesor */
+  @Get('revision') @Permisos('solicitudes:revisar')
+  revisiones(@Query() q: ListSolicitudesQuery, @CurrentUser() user: AuthUser) {
+    return this.service.listarRevisiones(q, user);
+  }
+
+  @Patch(':id/resolver-revision') @Permisos('solicitudes:revisar')
+  resolverRevision(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: ResolverSolicitudDto,
+    @CurrentUser() user: AuthUser,
+    @Ip() ip: string,
+  ) {
+    return this.service.resolverRevision(id, dto, user, ip);
+  }
 
   @Patch(':id/resolver') @Permisos('solicitudes:gestionar')
   resolver(

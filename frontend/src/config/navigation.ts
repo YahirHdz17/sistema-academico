@@ -21,6 +21,7 @@ export const NAV_BY_ROLE: Record<Rol, NavItem[]> = {
   ],
   PROFESOR: [
     { to: '/profesor/grupos', label: 'Mis Grupos', icon: BookOpen },
+    { to: '/profesor/solicitudes', label: 'Revisiones', icon: Inbox },
   ],
   JEFE_CARRERA: [
     { to: '/jefe-carrera/profesores', label: 'Profesores', icon: UserCog },

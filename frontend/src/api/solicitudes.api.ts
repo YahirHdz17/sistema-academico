@@ -31,6 +31,25 @@ export interface SolicitudBandeja {
   carrera: string;
 }
 
+export interface RevisionProfesor {
+  id: number;
+  asunto: string;
+  descripcion: string | null;
+  estatus: Solicitud['estatus'];
+  respuesta: string | null;
+  created_at: string;
+  grupo_id: number;
+  grupo_clave: string;
+  grupo_materia: string;
+  periodo: string;
+  matricula: string;
+  estudiante: string;
+  parcial_1: number | null;
+  parcial_2: number | null;
+  parcial_3: number | null;
+  final: number | null;
+}
+
 export const solicitudesApi = {
   async mias(): Promise<Solicitud[]> {
     const { data } = await api.get<Solicitud[]>('/solicitudes/mias');
@@ -49,6 +68,15 @@ export const solicitudesApi = {
   async listar(params: { estatus?: string; tipo?: string }): Promise<SolicitudBandeja[]> {
     const { data } = await api.get<SolicitudBandeja[]>('/solicitudes', { params });
     return data;
+  },
+
+    async revisiones(estatus?: string): Promise<RevisionProfesor[]> {
+    const { data } = await api.get<RevisionProfesor[]>('/solicitudes/revision', { params: { estatus } });
+    return data;
+  },
+
+  async resolverRevision(id: number, estatus: 'APROBADA' | 'RECHAZADA', respuesta?: string) {
+    await api.patch(`/solicitudes/${id}/resolver-revision`, { estatus, respuesta: respuesta || undefined });
   },
 
   async resolver(id: number, estatus: 'APROBADA' | 'RECHAZADA', respuesta?: string) {

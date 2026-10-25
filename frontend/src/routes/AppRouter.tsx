@@ -24,6 +24,7 @@ import MisSolicitudes from '@/pages/estudiante/MisSolicitudes';
 import MisGrupos from '@/pages/profesor/MisGrupos';
 import ListaAlumnos from '@/pages/profesor/ListaAlumnos';
 import CapturaCalificaciones from '@/pages/profesor/CapturaCalificaciones';
+import SolicitudesRevision from '@/pages/profesor/SolicitudesRevision';
 
 import GestionProfesores from '@/pages/jefe-carrera/GestionProfesores';
 import GestionGrupos from '@/pages/jefe-carrera/GestionGrupos';
@@ -146,6 +147,7 @@ export default function AppRouter() {
             element={<ListaAlumnos />}
           />
           <Route path="perfil" element={<Perfil />} />
+          <Route path="solicitudes" element={<SolicitudesRevision />} />
         </Route>
       </Route>
 
