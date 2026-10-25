@@ -7,6 +7,7 @@ import { getErrorMessage } from '@/api/client';
 import { homeFor } from '@/routes/roleRoutes';
 import PasswordInput from '@/components/PasswordInput';
 import Turnstile, { TURNSTILE_SITE_KEY } from '@/components/Turnstile';
+import { CLAVE_SESION_EXPIRADA } from '@/components/IdleGuard';
 
 export default function Login() {
   const { login } = useAuth();
@@ -22,6 +23,11 @@ export default function Login() {
   const [token, setToken] = useState('');
   const [resetKey, setResetKey] = useState(0);
   const onToken = useCallback((t: string) => setToken(t), []);
+    const [expirada] = useState(() => {
+    const v = sessionStorage.getItem(CLAVE_SESION_EXPIRADA) === '1';
+    sessionStorage.removeItem(CLAVE_SESION_EXPIRADA);
+    return v;
+  });
 
   const captchaVisible = pedirCaptcha && !!TURNSTILE_SITE_KEY;
 
@@ -81,6 +87,11 @@ export default function Login() {
             <h2 className="text-2xl font-bold text-brand-900">Iniciar sesión</h2>
             <p className="mt-1 text-sm text-slate-500">Ingresa con tu correo registrado</p>
           </div>
+         {expirada && (
+           <div role="alert" className="rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-sm text-brand-800">
+                             Tu sesión se cerró por inactividad. Inicia sesión de nuevo.
+           </div>
+          )}
 
           {error && (
             <div
