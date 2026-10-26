@@ -16,20 +16,26 @@ export class DatabaseService implements OnModuleDestroy {
 
   constructor(config: ConfigService) {
     const url = config.get<string>('DATABASE_URL');
-    this.pool = new Pool({
+    this.pool = new Pool(
       // DATABASE_URL tiene prioridad; si está vacía se usan las variables DB_*
-      ...(url
-        ? { connectionString: url }
+      url
+        ? { 
+          connectionString: url,
+          ssl: { rejectUnauthorized: true },
+          max: 5,
+          idleTimeoutMillis: 30_000,
+          connectionTimeoutMillis: 10_000,
+        }
         : {
             host: config.get('DB_HOST', 'localhost'),
             port: Number(config.get('DB_PORT', 5432)),
             database: config.get('DB_NAME'),
             user: config.get('DB_USER'),
             password: config.get('DB_PASSWORD'),
-          }),
-      max: 10,
-      idleTimeoutMillis: 30_000,
-    });
+            max: 10,
+            idleTimeoutMillis: 30_000,
+          },  
+    );
   }
 
   query<T extends QueryResultRow = any>(
