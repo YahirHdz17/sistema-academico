@@ -21,6 +21,7 @@ import { RbacGuard } from './common/guards/rbac.guard';
 import { CatalogosModule } from './modules/catalogos/catalogos.module';
 import { ReticulaModule } from './modules/reticula/reticula.module';
 import { NotificacionesModule } from './modules/notificaciones/notificaciones.module';
+import { SecurityModule } from './common/security/security.module';
 
 
 @Module({
@@ -28,6 +29,9 @@ import { NotificacionesModule } from './modules/notificaciones/notificaciones.mo
     ConfigModule.forRoot({ isGlobal: true }),
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 100 }]),
     DatabaseModule,
+    SecurityModule,
+    PerfilesModule,
+    AuthModule,
     OperacionesModule,
     CatalogosModule,
     PerfilesModule,

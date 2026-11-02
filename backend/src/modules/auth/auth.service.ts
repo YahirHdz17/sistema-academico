@@ -3,18 +3,15 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import * as bcrypt from 'bcryptjs';
 import { createHash, randomBytes, timingSafeEqual } from 'crypto';
 import { DatabaseService } from '../../database/database.service';
 import { MailService } from './mail.service';
 import { AuditService, normalizarIp } from '../audit/audit.service';
+import { PasswordService } from '../../common/security/password.service';
 import { JwtPayload, RefreshPayload } from '../../common/interfaces/auth.interfaces';
 import { buildSet } from '../../common/utils/sql';
 import { mapDbError } from '../../common/utils/db-errors';
 import { CambiarPasswordDto, LoginDto, UpdatePerfilDto } from './dto/auth.dto';
-
-// Hash falso para igualar tiempos de respuesta cuando el email no existe
-const DUMMY_HASH = bcrypt.hashSync('contrasena-falsa-no-usar', 12);
 
 const MAX_INTENTOS = 4;
 const BLOQUEO_MIN = 30;
@@ -48,6 +45,7 @@ const MAP_PERFIL = {
 @Injectable()
 export class AuthService {
   private readonly intentosPorCorreo = new Map<string, number[]>();
+  private dummyHash?: string;
 
   constructor(
     private readonly db: DatabaseService,
@@ -55,7 +53,13 @@ export class AuthService {
     private readonly config: ConfigService,
     private readonly mail: MailService,
     private readonly audit: AuditService,
+    private readonly passwords: PasswordService,
   ) {}
+
+  /** Hash falso (Argon2id) para igualar tiempos cuando el correo no existe */
+  private async dummy(): Promise<string> {
+    return (this.dummyHash ??= await this.passwords.hash('contrasena-falsa-no-usar'));
+  }
 
   // ------------------------------------------------------------ LOGIN
   async login(dto: LoginDto, ip: string, userAgent?: string) {
@@ -104,7 +108,7 @@ export class AuthService {
       }
     }
 
-    const ok = await bcrypt.compare(dto.password, user?.password_hash ?? DUMMY_HASH);
+    const ok = await this.passwords.verificar(user?.password_hash ?? (await this.dummy()), dto.password);
 
     if (!user || !ok || !user.activo) {
       await this.audit.registrar(
@@ -142,6 +146,14 @@ export class AuthService {
         message: 'Credenciales inválidas',
         requiereCaptcha: this.captchaActivo() && fallos >= 2,
       });
+    }
+
+    // Migración transparente: bcrypt -> Argon2id (solo con contraseña correcta y cuenta activa)
+    if (this.passwords.necesitaRehash(user.password_hash)) {
+      await this.db.query(`UPDATE usuarios SET password_hash = $2 WHERE id = $1`, [
+        user.id,
+        await this.passwords.hash(dto.password),
+      ]);
     }
 
     const roles = await this.obtenerRoles(user.id);
@@ -267,7 +279,7 @@ export class AuthService {
     const ctx = { usuarioId: userId, email: u.email, ip: normalizarIp(ip), modulo: 'auth' };
 
     // Se responde 400 (no 401) para que el cliente no confunda esto con sesión vencida
-    if (!(await bcrypt.compare(dto.passwordActual, u.password_hash))) {
+    if (!(await this.passwords.verificar(u.password_hash, dto.passwordActual))) {
       await this.audit.registrar('PASSWORD_CAMBIO_FALLIDO', {}, ctx);
       throw new BadRequestException('La contraseña actual es incorrecta');
     }
@@ -275,7 +287,7 @@ export class AuthService {
       throw new BadRequestException('La nueva contraseña debe ser distinta a la actual');
     }
 
-    const nuevoHash = await bcrypt.hash(dto.nuevaPassword, 12);
+    const nuevoHash = await this.passwords.hash(dto.nuevaPassword);
     const roles = await this.obtenerRoles(userId);
     // Se revocan las demás sesiones y se emite un par nuevo para esta
     const tokens = await this.emitirTokens(userId, u.email, roles);
@@ -353,7 +365,7 @@ export class AuthService {
       throw new BadRequestException('El enlace de recuperación es inválido o ha expirado.');
     }
 
-    const nuevoHash = await bcrypt.hash(nuevaPassword, 12);
+    const nuevoHash = await this.passwords.hash(nuevaPassword);
 
     const { rows: actualizados } = await this.db.query<{ id: string }>(
       `WITH token_consumido AS (
@@ -465,7 +477,7 @@ export class AuthService {
     return { accessToken, refreshToken };
   }
 
-  /** SHA-256 (bcrypt trunca a 72 bytes y un JWT es más largo) */
+  /** SHA-256 para los tokens (un JWT es más largo que el límite de 72 bytes de bcrypt) */
   private hash(token: string): string {
     return createHash('sha256').update(token).digest('hex');
   }
