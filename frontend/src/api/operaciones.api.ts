@@ -14,10 +14,25 @@ export interface CuentaBloqueada {
   bloqueado_hasta: string;
   roles: string | null;
 }
+export interface ResumenCierre {
+  periodo: string | null;
+  gruposCerrados: number;
+  profesoresLiberados: number;
+  alumnosPromovidos: number;
+  alumnosEnSemestre12: number;
+  materiasAlKardex: number;
+  materiasOmitidas: number;
+  solicitudesCanceladas: number;
+}
 
 export const operacionesApi = {
-  async cerrarPeriodo(dto: Confirmacion & { periodo: string }): Promise<{ periodo: string; gruposCerrados: number }> {
+    async cerrarPeriodo(dto: Confirmacion): Promise<ResumenCierre> {
     const { data } = await api.post('/admin/operaciones/cerrar-periodo', dto);
+    return data;
+  },
+
+  async vistaPreviaCierre(): Promise<ResumenCierre> {
+    const { data } = await api.get('/admin/operaciones/cierre-vista-previa');
     return data;
   },
 

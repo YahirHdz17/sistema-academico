@@ -1,5 +1,5 @@
 import {
-  BookOpen, CalendarCheck, ClipboardList, FileText, FileUp, GraduationCap, Inbox, KeyRound, Layers,
+  BookOpen, CalendarCheck, ClipboardList, FileUp, GraduationCap, Inbox, KeyRound, Layers,
   LayoutDashboard, Library, LockKeyhole, LucideIcon, PenLine, ScrollText, UserCog, UserPlus, Users,
 } from 'lucide-react';
 import type { Rol } from '@/types';
@@ -16,7 +16,6 @@ export const NAV_BY_ROLE: Record<Rol, NavItem[]> = {
   ESTUDIANTE: [
     { to: '/estudiante/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { to: '/estudiante/kardex', label: 'Mi Kárdex', icon: GraduationCap },
-    { to: '/estudiante/documentos', label: 'Mis Documentos', icon: FileText },
     { to: '/estudiante/solicitudes', label: 'Mis Solicitudes', icon: Inbox },
   ],
   PROFESOR: [

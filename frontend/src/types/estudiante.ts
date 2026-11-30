@@ -10,6 +10,9 @@ export interface ResumenEstudiante {
   materias_cursando: number;
   documentos_pendientes: number;
   solicitudes_abiertas: number;
+  materias_aprobadas: number;
+  cambio_institucion: boolean;
+
 }
 
 export interface CalificacionKardex {
@@ -25,6 +28,7 @@ export interface CalificacionKardex {
   parcial_5: number | null;
   final: number | null;
   observaciones: string | null;
+  en_curso: boolean;
 }
 
 export interface Documento {

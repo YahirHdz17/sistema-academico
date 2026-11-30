@@ -18,7 +18,6 @@ import Placeholder from '@/pages/Placeholder';
 
 import Dashboard from '@/pages/estudiante/Dashboard';
 import Kardex from '@/pages/estudiante/Kardex';
-import MisDocumentos from '@/pages/estudiante/MisDocumentos';
 import MisSolicitudes from '@/pages/estudiante/MisSolicitudes';
 
 import MisGrupos from '@/pages/profesor/MisGrupos';
@@ -120,7 +119,6 @@ export default function AppRouter() {
           />
           <Route path="dashboard" element={<Dashboard />} />
           <Route path="kardex" element={<Kardex />} />
-          <Route path="documentos" element={<MisDocumentos />} />
           <Route path="solicitudes" element={<MisSolicitudes />} />
           <Route path="perfil" element={<Perfil />} />
         </Route>

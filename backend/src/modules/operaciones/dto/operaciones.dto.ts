@@ -8,9 +8,7 @@ class ConfirmacionDto {
   passwordConfirmacion: string;
 }
 
-export class CerrarPeriodoDto extends ConfirmacionDto {
-  @Matches(/^(ENE-JUN|AGO-DIC) \d{4}$/) periodo: string;
-}
+export class CerrarPeriodoDto extends ConfirmacionDto {}
 
 export class LimpiarCalificacionDto extends ConfirmacionDto {
   @IsInt() @Min(1) calificacionId: number;

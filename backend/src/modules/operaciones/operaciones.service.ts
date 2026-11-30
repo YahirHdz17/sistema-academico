@@ -2,7 +2,6 @@ import {
   BadRequestException, ForbiddenException, Injectable, NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import * as bcrypt from 'bcryptjs';
 import { randomBytes } from 'crypto';
 import { PoolClient } from 'pg';
 import { DatabaseService } from '../../database/database.service';
@@ -11,15 +10,17 @@ import { mapDbError } from '../../common/utils/db-errors';
 import { MailService } from '../auth/mail.service';
 import { AuditService, normalizarIp } from '../audit/audit.service';
 import {
-  CerrarPeriodoDto, LimpiarCalificacionDto, ReiniciarPasswordDto,
+   LimpiarCalificacionDto, ReiniciarPasswordDto,
 } from './dto/operaciones.dto';
+import { PasswordService } from '../../common/security/password.service';
 
 @Injectable()
 export class OperacionesService {
-    constructor(
+      constructor(
     private readonly db: DatabaseService,
     private readonly mail: MailService,
     private readonly audit: AuditService,
+    private readonly passwords: PasswordService,
   ) {}
 
   private async confirmar(user: AuthUser, password: string) {
@@ -27,7 +28,7 @@ export class OperacionesService {
       `SELECT password_hash FROM usuarios WHERE id = $1 AND activo`,
       [user.userId],
     );
-    if (!rows[0] || !(await bcrypt.compare(password, rows[0].password_hash))) {
+    if (!rows[0] || !(await this.passwords.verificar(rows[0].password_hash, password))) {
       throw new ForbiddenException('Confirmación de contraseña incorrecta');
     }
   }
@@ -41,24 +42,6 @@ export class OperacionesService {
     );
   }
 
-  async cerrarPeriodo(dto: CerrarPeriodoDto, user: AuthUser, ip?: string) {
-    await this.confirmar(user, dto.passwordConfirmacion);
-    return this.db
-      .transaction(
-        async (c) => {
-          const r = await c.query(
-            `UPDATE grupos SET activo = FALSE WHERE periodo = $1 AND activo RETURNING id`,
-            [dto.periodo],
-          );
-          if (!r.rowCount) throw new BadRequestException('No hay grupos activos en ese periodo');
-          await this.registrar(c, 'CERRAR_PERIODO',
-            { periodo: dto.periodo, grupos: r.rowCount, motivo: dto.motivo }, user, ip);
-          return { periodo: dto.periodo, gruposCerrados: r.rowCount };
-        },
-        { userId: user.userId, ip },
-      )
-      .catch(mapDbError);
-  }
 
   /** Borra todas las notas de una calificación (queda el UPDATE auditado con old_data) */
   async limpiarCalificacion(dto: LimpiarCalificacionDto, user: AuthUser, ip?: string) {
@@ -88,7 +71,7 @@ export class OperacionesService {
   async reiniciarPassword(dto: ReiniciarPasswordDto, user: AuthUser, ip?: string) {
     await this.confirmar(user, dto.passwordConfirmacion);
     const temporal = randomBytes(9).toString('base64url');
-    const hash = await bcrypt.hash(temporal, 12);
+    const hash = await this.passwords.hash(temporal);
 
     const res = await this.db
       .transaction(

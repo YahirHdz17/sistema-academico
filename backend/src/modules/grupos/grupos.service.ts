@@ -7,6 +7,8 @@ import { AuthUser } from '../../common/interfaces/auth.interfaces';
 import { mapDbError } from '../../common/utils/db-errors';
 import { buildSet, Where } from '../../common/utils/sql';
 import { CreateGrupoDto, ListGruposQuery, UpdateGrupoDto } from './dto/grupos.dto';
+import { PeriodosService } from '../periodos/periodos.service';
+// constructor(..., private readonly periodos: PeriodosService)
 
 const BASE = `
   SELECT g.id, g.clave, g.materia, g.materia_id, m.semestre AS materia_semestre,
@@ -24,7 +26,6 @@ const ORDEN_PERIODO = `substring(g.periodo from '\\d{4}$')::int DESC NULLS LAST,
 const MAP_UPDATE = {
   materiaId: 'materia_id',
   carrera: 'carrera',
-  periodo: 'periodo',
   profesorId: 'profesor_id',
   cupoMaximo: 'cupo_maximo',
   activo: 'activo',
@@ -35,6 +36,7 @@ export class GruposService {
   constructor(
     private readonly db: DatabaseService,
     private readonly perfiles: PerfilesService,
+    private readonly periodos: PeriodosService,
   ) {}
 
   async listar(q: ListGruposQuery, user: AuthUser) {
@@ -95,17 +97,17 @@ export class GruposService {
       carrera = dto.carrera;
     }
     const materia = await this.materiaDeCarrera(dto.materiaId, carrera);
+    const periodo = await this.periodos.activoOrFail();
     if (dto.profesorId) await this.validarProfesor(dto.profesorId);
 
     return this.db
       .transaction(
         async (c) => {
           // La clave (5 dígitos) se asigna sola: un candado por periodo evita claves repetidas
-          await c.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`clave:${dto.periodo}`]);
-          const sig = await c.query(
+          await c.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`clave:${periodo.nombre}`]);          const sig = await c.query(
             `SELECT COALESCE(MAX(CASE WHEN clave ~ '^[0-9]{5}$' THEN clave::int END), 0) + 1 AS n
                FROM grupos WHERE periodo = $1`,
-            [dto.periodo],
+               [periodo.nombre],
           );
           if (sig.rows[0].n > 99999) throw new ConflictException('Ya no hay claves disponibles en este periodo');
           const clave = String(sig.rows[0].n).padStart(5, '0');
@@ -113,7 +115,7 @@ export class GruposService {
           const { rows } = await c.query(
             `INSERT INTO grupos (clave, materia, materia_id, carrera, periodo, profesor_id, cupo_maximo, creado_por)
              VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
-            [clave, materia.nombre, materia.id, carrera, dto.periodo,
+            [clave, materia.nombre, materia.id, carrera, periodo.nombre,
              dto.profesorId ?? null, dto.cupoMaximo ?? 40, user.userId],
           );
           return rows[0];
@@ -130,8 +132,13 @@ export class GruposService {
 
   async actualizar(id: number, dto: UpdateGrupoDto, user: AuthUser, ip?: string) {
     const alcance = await this.perfiles.carreraAlcance(user);
-    const actual = await this.db.query(`SELECT carrera FROM grupos WHERE id = $1`, [id]);
+    const actual = await this.db.query(`SELECT carrera, periodo FROM grupos WHERE id = $1`, [id]);
     if (!actual.rows[0]) throw new NotFoundException('Grupo no encontrado');
+
+    const vigente = await this.periodos.activo();
+    if (!vigente || actual.rows[0].periodo !== vigente.nombre) {
+      throw new ConflictException('Este grupo pertenece a un periodo cerrado y ya no se puede modificar');
+    }
 
     if (alcance) {
       if (actual.rows[0].carrera !== alcance) throw new ForbiddenException('Este grupo pertenece a otra carrera');
@@ -215,9 +222,10 @@ export class GruposService {
       .transaction(
         async (c) => {
           const g = await c.query(
-            `SELECT g.cupo_maximo, g.activo, g.carrera, m.semestre AS semestre_materia
+              `SELECT g.cupo_maximo, g.activo, g.carrera, g.materia_id, g.materia, g.periodo,
+               m.semestre AS semestre_materia
                FROM grupos g LEFT JOIN materias m ON m.id = g.materia_id
-              WHERE g.id = $1 FOR UPDATE OF g`,
+               WHERE g.id = $1 FOR UPDATE OF g`,
             [grupoId],
           );
           if (!g.rows[0]) throw new NotFoundException('Grupo no encontrado');
@@ -231,6 +239,31 @@ export class GruposService {
           if (e.rows[0].estatus !== 'ACTIVO') throw new BadRequestException('El estudiante no está activo');
 
           // Regla de semestre: solo materias de su semestre o de uno anterior
+                    const vigente = await this.periodos.activo();
+          if (!vigente || g.rows[0].periodo !== vigente.nombre) {
+            throw new BadRequestException('El grupo no pertenece al periodo vigente');
+          }
+
+          // Materia ya aprobada: no se puede volver a inscribir
+          const aprobada = await c.query(
+            `SELECT 1 FROM kardex_historial
+              WHERE estudiante_id = $1 AND (materia_id = $2 OR lower(materia) = lower($3)) LIMIT 1`,
+            [estudianteId, g.rows[0].materia_id, g.rows[0].materia],
+          );
+          if (aprobada.rowCount) {
+            throw new ConflictException('El alumno ya aprobó esta materia y no puede volver a inscribirla');
+          }
+
+          // Ya la cursa en otro grupo activo
+          const cursando = await c.query(
+            `SELECT 1 FROM inscripciones_grupos i JOIN grupos x ON x.id = i.grupo_id
+              WHERE i.estudiante_id = $1 AND x.activo AND x.id <> $4
+                AND (x.materia_id = $2 OR lower(x.materia) = lower($3)) LIMIT 1`,
+            [estudianteId, g.rows[0].materia_id, g.rows[0].materia, grupoId],
+          );
+          if (cursando.rowCount) throw new ConflictException('El alumno ya cursa esta materia en otro grupo');
+
+
           const semMateria = g.rows[0].semestre_materia as number | null;
           if (semMateria !== null && e.rows[0].semestre < semMateria) {
             throw new BadRequestException(

@@ -22,6 +22,7 @@ import { CatalogosModule } from './modules/catalogos/catalogos.module';
 import { ReticulaModule } from './modules/reticula/reticula.module';
 import { NotificacionesModule } from './modules/notificaciones/notificaciones.module';
 import { SecurityModule } from './common/security/security.module';
+import { PeriodosModule } from './modules/periodos/periodos.module';
 
 
 @Module({
@@ -47,7 +48,8 @@ import { SecurityModule } from './common/security/security.module';
     AuditModule,
     HealthModule,
     ReticulaModule,
-    NotificacionesModule
+    NotificacionesModule,
+    PeriodosModule
   ],
   providers: [
     // Orden: 1) rate limit, 2) autenticación JWT, 3) autorización RBAC

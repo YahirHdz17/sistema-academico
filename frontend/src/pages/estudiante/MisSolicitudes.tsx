@@ -35,11 +35,7 @@ export default function MisSolicitudes() {
   const necesitaGrupo = REQUIEREN_GRUPO.includes(tipo);
 
   // Baja de materia solo aplica a grupos abiertos
-  const grupos = useMemo(
-    () => (inscripciones.data ?? []).filter((g) => tipo !== 'BAJA_MATERIA' || g.grupo_activo),
-    [inscripciones.data, tipo],
-  );
-
+  const grupos = useMemo(() => (inscripciones.data ?? []).filter((g) => g.en_curso), [inscripciones.data]);
   function abrirModal() {
     setTipo('CONSTANCIA');
     setGrupoId('');

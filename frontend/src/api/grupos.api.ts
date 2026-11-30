@@ -4,7 +4,7 @@ import type { AlumnoGrupo, GrupoProfesor } from '@/types/profesor';
 export interface NuevoGrupo {
   materiaId: number;
   carrera?: string;
-  periodo: string;
+  periodo?: string;
   profesorId?: number;
   cupoMaximo?: number;
 }

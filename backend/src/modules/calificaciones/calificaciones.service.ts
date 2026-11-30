@@ -27,17 +27,26 @@ export class CalificacionesService {
     private readonly perfiles: PerfilesService,
   ) {}
 
+    /** Kárdex oficial: materias aprobadas de periodos cerrados + las que cursa actualmente */
   async mias(user: AuthUser) {
     const estudianteId = await this.perfiles.estudianteId(user.userId);
     const { rows } = await this.db.query(
-      `SELECT g.id AS grupo_id, g.clave, g.materia, g.periodo, g.activo AS grupo_activo,
-              c.parcial_1, c.parcial_2, c.parcial_3, c.parcial_4, c.parcial_5,
-              c.final, c.observaciones
-         FROM inscripciones_grupos i
-         JOIN grupos g ON g.id = i.grupo_id
-    LEFT JOIN calificaciones c ON c.inscripcion_id = i.id
-        WHERE i.estudiante_id = $1
-     ORDER BY g.periodo DESC, g.materia`,
+      `SELECT * FROM (
+         SELECT g.id AS grupo_id, g.clave, g.materia, g.periodo, g.activo AS grupo_activo, TRUE AS en_curso,
+                c.parcial_1, c.parcial_2, c.parcial_3, c.parcial_4, c.parcial_5, c.final, c.observaciones
+           FROM inscripciones_grupos i
+           JOIN grupos g ON g.id = i.grupo_id
+      LEFT JOIN calificaciones c ON c.inscripcion_id = i.id
+          WHERE i.estudiante_id = $1 AND g.activo
+         UNION ALL
+         SELECT k.grupo_id, k.clave, k.materia, k.periodo, FALSE, FALSE,
+                (k.detalle->>'parcial_1')::numeric, (k.detalle->>'parcial_2')::numeric,
+                (k.detalle->>'parcial_3')::numeric, (k.detalle->>'parcial_4')::numeric,
+                (k.detalle->>'parcial_5')::numeric, k.final, k.detalle->>'observaciones'
+           FROM kardex_historial k WHERE k.estudiante_id = $1
+       ) t
+     ORDER BY substring(t.periodo from '\\d{4}$')::int DESC NULLS LAST,
+              (t.periodo LIKE 'AGO-DIC%') DESC, t.materia`,
       [estudianteId],
     );
     return rows;

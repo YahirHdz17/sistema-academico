@@ -13,20 +13,17 @@ import type { GrupoProfesor } from '@/types/profesor';
 import { catalogosApi } from '@/api/catalogos.api';
 import { useAuth } from '@/hooks/useAuth';
 import { reticulaApi } from '@/api/reticula.api';
+import { periodosApi } from '@/api/periodos.api';
 
 const sinAcentos = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 interface FormGrupo {
   materiaId: string; // id de la retícula
   carrera: string;
-  periodo: string;
   profesorId: string; // '' = sin profesor
   cupoMaximo: string;
 }
-const ANIO = new Date().getFullYear();
-const VACIO: FormGrupo = { materiaId: '', carrera: '', periodo: '', profesorId: '', cupoMaximo: '40' };
-// Desde el año actual en adelante (el backend también rechaza años pasados)
-const OPCIONES_PERIODO = Array.from({ length: 4 }, (_, i) => ANIO + i).flatMap((a) => [`ENE-JUN ${a}`, `AGO-DIC ${a}`]);
+const VACIO: FormGrupo = { materiaId: '', carrera: '', profesorId: '', cupoMaximo: '40' };
 
 export default function GestionGrupos() {
   // Grupos y profesores se cargan juntos (el select de profesor solo muestra activos)
@@ -57,6 +54,10 @@ export default function GestionGrupos() {
   const catalogos = useAsync(() => catalogosApi.obtener());
   const carreras = (catalogos.data?.carreras ?? []).map((c) => c.nombre);
 
+  // Periodo vigente: lo define el administrador; los grupos nuevos se crean en él
+  const vigente = useAsync(() => periodosApi.activo());
+  const periodoVigente = vigente.data;
+
   const reticula = useAsync(() => reticulaApi.listar());
   const materias = (reticula.data ?? []).filter((m) => !form.carrera || m.carrera === form.carrera);
   const sinReticula = !reticula.loading && !reticula.error && (reticula.data ?? []).length === 0;
@@ -83,7 +84,6 @@ export default function GestionGrupos() {
     setForm({
       materiaId: g.materia_id ? String(g.materia_id) : '',
       carrera: g.carrera,
-      periodo: g.periodo,
       profesorId: g.profesor_id ? String(g.profesor_id) : '',
       cupoMaximo: String(g.cupo_maximo),
     });
@@ -100,9 +100,8 @@ export default function GestionGrupos() {
       const materiaId = form.materiaId ? Number(form.materiaId) : undefined;
       if (modal.editando) {
         const dto: EditarGrupo = {
-          // Solo se envía lo que cambió: un grupo de un periodo pasado puede seguir editándose
+          // Solo se envía lo que cambió
           materiaId: materiaId !== modal.editando.materia_id ? materiaId : undefined,
-          periodo: form.periodo !== modal.editando.periodo ? form.periodo : undefined,
           cupoMaximo: Number(form.cupoMaximo),
           profesorId: form.profesorId ? Number(form.profesorId) : null,
         };
@@ -110,9 +109,9 @@ export default function GestionGrupos() {
         setAviso({ tipo: 'success', texto: 'Grupo actualizado' });
       } else {
         if (!materiaId) throw new Error('Selecciona una materia');
+        // El periodo no se envía: el servidor usa el periodo vigente
         const dto: NuevoGrupo = {
           materiaId,
-          periodo: form.periodo,
           cupoMaximo: Number(form.cupoMaximo),
           profesorId: form.profesorId ? Number(form.profesorId) : undefined,
         };
@@ -181,16 +180,21 @@ export default function GestionGrupos() {
           >
             <Users className="h-4 w-4" />
           </Link>
-          <Button variant="ghost" size="sm" aria-label="Editar" onClick={() => abrirEdicion(g)}>
-            <Pencil className="h-4 w-4" />
-          </Button>
-          <Button
-            variant="ghost" size="sm"
-            aria-label={g.activo ? 'Cerrar grupo' : 'Reabrir grupo'}
-            onClick={() => setCambio(g)}
-          >
-            {g.activo ? <Lock className="h-4 w-4 text-red-600" /> : <LockOpen className="h-4 w-4 text-emerald-600" />}
-          </Button>
+          {/* Los grupos de periodos cerrados son de solo lectura */}
+          {g.periodo === periodoVigente?.etiqueta && (
+            <>
+              <Button variant="ghost" size="sm" aria-label="Editar" onClick={() => abrirEdicion(g)}>
+                <Pencil className="h-4 w-4" />
+              </Button>
+              <Button
+                variant="ghost" size="sm"
+                aria-label={g.activo ? 'Cerrar grupo' : 'Reabrir grupo'}
+                onClick={() => setCambio(g)}
+              >
+                {g.activo ? <Lock className="h-4 w-4 text-red-600" /> : <LockOpen className="h-4 w-4 text-emerald-600" />}
+              </Button>
+            </>
+          )}
         </div>
       ),
     },
@@ -201,8 +205,26 @@ export default function GestionGrupos() {
       <PageHeader
         titulo="Grupos"
         descripcion="Creación de grupos y asignación de profesores"
-        acciones={<Button onClick={abrirNuevo} disabled={sinReticula}><Plus className="h-4 w-4" /> Nuevo grupo</Button>}
+        acciones={
+          <Button onClick={abrirNuevo} disabled={sinReticula || !periodoVigente}>
+            <Plus className="h-4 w-4" /> Nuevo grupo
+          </Button>
+        }
       />
+
+      {periodoVigente ? (
+        <div className="mb-4">
+          <Alert variant="info">Periodo vigente: <strong>{periodoVigente.etiqueta}</strong></Alert>
+        </div>
+      ) : (
+        !vigente.loading && (
+          <div className="mb-4">
+            <Alert variant="error">
+              No hay un periodo activo. El administrador debe abrir uno para poder crear grupos.
+            </Alert>
+          </div>
+        )
+      )}
 
       {sinReticula && (
         <div className="mb-4">
@@ -295,13 +317,11 @@ export default function GestionGrupos() {
               </select>
             </FormField>
 
-            <FormField label="Periodo" htmlFor="g-periodo">
-              <select id="g-periodo" className="input" required value={form.periodo} onChange={(e) => set('periodo')(e.target.value)}>
-                <option value="">Selecciona un periodo…</option>
-                {(form.periodo && !OPCIONES_PERIODO.includes(form.periodo)
-                  ? [form.periodo, ...OPCIONES_PERIODO] : OPCIONES_PERIODO
-                ).map((p) => <option key={p} value={p}>{p}</option>)}
-              </select>
+            <FormField label="Periodo" htmlFor="g-periodo" hint="Se asigna automáticamente: es el periodo vigente">
+              <input
+                id="g-periodo" className="input" readOnly
+                value={modal?.editando ? modal.editando.periodo : (periodoVigente?.etiqueta ?? '')}
+              />
             </FormField>
           </div>
 
@@ -332,7 +352,7 @@ export default function GestionGrupos() {
           cambio?.activo ? (
             <>
               Al cerrar <strong>{cambio.clave} · {cambio.materia}</strong> ya no se podrán inscribir alumnos.
-              Podrás reabrirlo cuando lo necesites.
+              Mientras el periodo siga vigente podrás reabrirlo.
             </>
           ) : (
             <>Se reabrirá <strong>{cambio?.clave} · {cambio?.materia}</strong> y volverá a aceptar inscripciones.</>
